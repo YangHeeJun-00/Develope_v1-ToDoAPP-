@@ -1,0 +1,318 @@
+package com.example.todo.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.todo.data.Category
+import com.example.todo.data.Todo
+import com.example.todo.ui.theme.Look
+import com.example.todo.ui.theme.SatBlue
+import com.example.todo.ui.theme.SunRed
+import kotlinx.coroutines.flow.Flow
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.YearMonth
+import kotlin.math.min
+
+/** 달 이동 줄: ‹  2026년 12월  › (화살표 자리는 늘 같아요) */
+@Composable
+fun MonthNav(month: YearMonth, look: Look, onPrev: () -> Unit, onNext: () -> Unit, modifier: Modifier = Modifier) {
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth()) {
+        NavArrow("‹", look, onPrev)
+        Text(
+            "${month.year}년 ${month.monthValue}월",
+            modifier = Modifier.weight(1f),
+            textAlign = TextAlign.Center,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = look.text,
+        )
+        NavArrow("›", look, onNext)
+    }
+}
+
+@Composable
+private fun NavArrow(symbol: String, look: Look, onClick: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(40.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .border(1.dp, look.divider, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Text(symbol, fontSize = 22.sp, fontWeight = FontWeight.Bold, color = look.primary)
+    }
+}
+
+private fun dayColor(date: LocalDate, look: Look): Color = when (date.dayOfWeek) {
+    DayOfWeek.SATURDAY -> SatBlue
+    DayOfWeek.SUNDAY -> SunRed
+    else -> look.text
+}
+
+/** 요일 머리줄 */
+@Composable
+fun WeekdayHeader(sundayFirst: Boolean, look: Look) {
+    val start = weekStartOf(LocalDate.of(2026, 12, 7), sundayFirst)
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        (0..6).forEach { i ->
+            val d = start.plusDays(i.toLong())
+            Text(
+                d.koDayShort(),
+                modifier = Modifier.weight(1f),
+                textAlign = TextAlign.Center,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                color = when (d.dayOfWeek) {
+                    DayOfWeek.SATURDAY -> SatBlue
+                    DayOfWeek.SUNDAY -> SunRed
+                    else -> look.sub
+                },
+            )
+        }
+    }
+}
+
+/** 6줄 × 7칸 (항상 42칸이라 달마다 높이가 같아요) */
+@Composable
+fun MonthGrid(
+    month: YearMonth,
+    sundayFirst: Boolean,
+    cell: @Composable (date: LocalDate, inMonth: Boolean) -> Unit,
+) {
+    val start = monthGridStart(month, sundayFirst)
+    Column {
+        (0 until 6).forEach { w ->
+            Row(Modifier.fillMaxWidth()) {
+                (0 until 7).forEach { d ->
+                    val date = start.plusDays((w * 7 + d).toLong())
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                        cell(date, YearMonth.from(date) == month)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** 동그라미 한 칸: 카테고리 색, 끝낸 일은 진하게 */
+class RingSeg(val color: Color, val done: Boolean)
+
+/** 그날 할 일 → 동그라미 칸들 (카테고리 순서 → 끝낸 일 먼저 → 추가한 순서) */
+fun ringSegments(todos: List<Todo>, categories: List<Category>, look: Look): List<RingSeg> {
+    val order = categories.mapIndexed { i, c -> c.id to i }.toMap()
+    return todos
+        .sortedWith(
+            compareBy<Todo>(
+                { order[it.categoryId] ?: Int.MAX_VALUE },
+                { !it.isDone },
+                { it.createdAt },
+            ),
+        )
+        .map { t -> RingSeg(look.cat(categories.byId(t.categoryId)?.colorIndex), t.isDone) }
+}
+
+/** 홈 달력의 날짜 한 칸 (38dp 고리 + 26dp 숫자 원) */
+@Composable
+fun RingDayCell(
+    date: LocalDate,
+    inMonth: Boolean,
+    selected: Boolean,
+    isToday: Boolean,
+    segments: List<RingSeg>,
+    look: Look,
+    onClick: () -> Unit,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .padding(vertical = 2.dp)
+            .size(42.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+    ) {
+        if (segments.isNotEmpty()) {
+            Canvas(Modifier.size(38.dp)) {
+                val stroke = 4.5.dp.toPx()
+                val inset = stroke / 2
+                val arcSize = Size(size.width - stroke, size.height - stroke)
+                val seg = 360f / segments.size
+                val gap = min(4f, seg * 0.18f)
+                val alphaMul = if (inMonth) 1f else 0.45f
+                segments.forEachIndexed { i, s ->
+                    drawArc(
+                        color = s.color.copy(alpha = (if (s.done) 1f else 0.35f) * alphaMul),
+                        startAngle = -90f + i * seg + gap / 2,
+                        sweepAngle = seg - gap,
+                        useCenter = false,
+                        topLeft = Offset(inset, inset),
+                        size = arcSize,
+                        style = Stroke(width = stroke),
+                    )
+                }
+            }
+        }
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(if (selected) look.selectedDisk else Color.Transparent),
+        ) {
+            Text(
+                "${date.dayOfMonth}",
+                fontSize = 13.sp,
+                fontWeight = if (isToday || selected) FontWeight.ExtraBold else FontWeight.Medium,
+                color = when {
+                    isToday -> look.primary
+                    else -> dayColor(date, look)
+                }.let { if (inMonth) it else it.copy(alpha = 0.35f) },
+            )
+        }
+    }
+}
+
+/** 홈 달력: 달 이동 줄 + 요일 + 42칸 + 설명 */
+@Composable
+fun HomeMonthCalendar(
+    month: YearMonth,
+    selected: LocalDate,
+    today: LocalDate,
+    sundayFirst: Boolean,
+    monthTodos: Map<LocalDate, List<Todo>>,
+    categories: List<Category>,
+    look: Look,
+    onSelect: (LocalDate) -> Unit,
+    onMonth: (YearMonth) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier) {
+        MonthNav(month, look, onPrev = { onMonth(month.minusMonths(1)) }, onNext = { onMonth(month.plusMonths(1)) })
+        Spacer(Modifier.height(4.dp))
+        WeekdayHeader(sundayFirst, look)
+        MonthGrid(month, sundayFirst) { date, inMonth ->
+            RingDayCell(
+                date = date,
+                inMonth = inMonth,
+                selected = date == selected,
+                isToday = date == today,
+                segments = ringSegments(monthTodos[date].orEmpty(), categories, look),
+                look = look,
+                onClick = { onSelect(date) },
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "동그라미 한 칸 = 할 일 하나 · 진한 칸은 끝낸 일, 옅은 칸은 남은 일",
+            fontSize = 11.sp,
+            color = look.sub,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/** 날짜 옮기기 달력: 지금 날짜는 채운 원, 오늘은 테두리, 남은 할 일이 있는 날은 점 */
+@Composable
+fun MovePickerCalendar(
+    current: LocalDate,
+    today: LocalDate,
+    sundayFirst: Boolean,
+    look: Look,
+    todosBetween: (LocalDate, LocalDate) -> Flow<Map<LocalDate, List<Todo>>>,
+    onPick: (LocalDate) -> Unit,
+) {
+    var month by rememberSaveable { mutableStateOf(YearMonth.from(current)) }
+    val start = monthGridStart(month, sundayFirst)
+    val flow = remember(start) { todosBetween(start, start.plusDays(GRID_CELLS - 1L)) }
+    val data by flow.collectAsState(initial = emptyMap())
+
+    Column {
+        MonthNav(month, look, onPrev = { month = month.minusMonths(1) }, onNext = { month = month.plusMonths(1) })
+        Spacer(Modifier.height(4.dp))
+        WeekdayHeader(sundayFirst, look)
+        MonthGrid(month, sundayFirst) { date, inMonth ->
+            val isCurrent = date == current
+            val isToday = date == today
+            val hasOpen = data[date].orEmpty().any { !it.isDone }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .padding(vertical = 2.dp)
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { onPick(date) },
+            ) {
+                Spacer(Modifier.height(4.dp))
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                isCurrent -> look.primary
+                                isToday -> look.todaySoft
+                                else -> Color.Transparent
+                            },
+                        )
+                        .then(if (isToday && !isCurrent) Modifier.border(1.5.dp, look.primary, CircleShape) else Modifier),
+                ) {
+                    Text(
+                        "${date.dayOfMonth}",
+                        fontSize = 14.sp,
+                        fontWeight = if (isCurrent || isToday) FontWeight.ExtraBold else FontWeight.Medium,
+                        color = (if (isCurrent) Color.White else dayColor(date, look))
+                            .let { if (inMonth) it else it.copy(alpha = 0.35f) },
+                    )
+                }
+                Spacer(Modifier.height(3.dp))
+                Box(
+                    Modifier
+                        .size(4.dp)
+                        .clip(CircleShape)
+                        .background(if (hasOpen) look.primary.copy(alpha = if (inMonth) 1f else 0.4f) else Color.Transparent),
+                )
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "날짜를 누르면 바로 옮겨져요. 점은 할 일이 남은 날이에요.",
+            fontSize = 12.sp,
+            color = look.sub,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}

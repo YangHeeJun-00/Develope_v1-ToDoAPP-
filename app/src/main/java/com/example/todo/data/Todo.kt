@@ -1,0 +1,35 @@
+package com.example.todo.data
+
+import androidx.room.ColumnInfo
+import androidx.room.Entity
+import androidx.room.PrimaryKey
+
+/**
+ * 할 일 하나 = DB 테이블의 한 줄(row).
+ * 날짜는 LocalDate.toEpochDay() 값(1970-01-01부터 며칠째인지)으로 저장합니다.
+ * categoryId가 null이면 "분류 없음"입니다. starred는 중요 표시.
+ */
+@Entity(tableName = "todos")
+data class Todo(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val date: Long,
+    val isDone: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis(),
+    val categoryId: Long? = null,
+    @ColumnInfo(defaultValue = "0") val starred: Boolean = false,
+    /** 메모. 빈 줄이 아닌 각 줄이 목록에서 "· 내용"으로 보입니다. */
+    @ColumnInfo(defaultValue = "") val memo: String = "",
+    /** 알람 시각 (하루 중 몇 분째: 0~1439). null이면 알람 없음. 날짜는 할 일의 날짜. */
+    val alarmMinute: Int? = null,
+    /** 인증 사진 파일 이름 (앱 저장소 photos 폴더 안). null이면 사진 없음. */
+    val photo: String? = null,
+    /** 인증 사진을 붙인 시각 (밀리초) */
+    val photoAt: Long? = null,
+)
+
+/** 메모에서 빈 줄을 뺀 각 줄 */
+fun Todo.memoLines(): List<String> = memo.lines().map { it.trim() }.filter { it.isNotEmpty() }
+
+/** "08:30" 형태의 알람 글자 */
+fun Todo.alarmText(): String? = alarmMinute?.let { "%02d:%02d".format(it / 60, it % 60) }

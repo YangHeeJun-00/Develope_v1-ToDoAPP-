@@ -1,0 +1,196 @@
+package com.example.todo.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.todo.data.Category
+import com.example.todo.data.Todo
+import java.time.LocalDate
+import java.time.format.TextStyle as DateTextStyle
+import java.util.Locale
+
+/** 업데이트 내역 (새 버전을 낼 때 맨 위에 추가) */
+val ReleaseNotes = listOf(
+    "1.2.1" to "의견 보내기 받는 주소 설정, 제목에 [TodoAPP] 붙이기",
+    "1.2.0" to "홈이 한 달 달력으로 바뀌었어요. 날짜마다 카테고리 색 동그라미로 끝낸 일·남은 일을 보여줘요.\n" +
+        "할 일을 누르면 옵션이 나와요: 알람, 인증 사진, 하위 할 일, 내일로 미루기, 내일도 하기, 날짜 옮기기, 카테고리 바꾸기, 중요 표시, 메모 쓰기.\n" +
+        "알람은 둥근 시계로 고르거나 숫자로 적을 수 있어요.\n" +
+        "설정에서 의견을 보낼 수 있어요." + (if (com.example.todo.BuildConfig.DESIGN == "A") "\n위쪽에 프로필(이름 · 한 줄 소개)이 생겼어요." else ""),
+    "1.1.0" to "카테고리별로 묶어 보여요. 할 일에 메모를 적을 수 있어요. 아래 메뉴에 홈과 설정이 생겼어요.",
+    "1.0.0" to "첫 버전. 날짜별 할 일 추가, 완료 체크, 삭제.",
+)
+
+const val UNCATEGORIZED = "분류 없음"
+
+fun LocalDate.koDayShort(): String = dayOfWeek.getDisplayName(DateTextStyle.SHORT, Locale.KOREAN)
+fun LocalDate.koDayFull(): String = dayOfWeek.getDisplayName(DateTextStyle.FULL, Locale.KOREAN)
+
+fun List<Category>.byId(id: Long?): Category? = if (id == null) null else firstOrNull { it.id == id }
+
+@Composable
+fun ColorDot(color: Color, size: Dp = 8.dp, modifier: Modifier = Modifier) {
+    Box(
+        modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(color),
+    )
+}
+
+/** 힌트 글자가 있는 한 줄 입력칸. 겉모양(테두리·배경·여백)은 modifier로 정합니다. */
+@Composable
+fun HintField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    hint: String,
+    textColor: Color,
+    hintColor: Color,
+    cursorColor: Color,
+    modifier: Modifier = Modifier,
+    focusRequester: FocusRequester? = null,
+    lines: Int = 1,
+    fontSize: Int = 16,
+    onDone: () -> Unit = {},
+) {
+    val multi = lines > 1
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = !multi,
+        minLines = lines,
+        maxLines = if (multi) lines else 1,
+        textStyle = TextStyle(fontSize = fontSize.sp, lineHeight = (fontSize + 7).sp, color = textColor),
+        cursorBrush = SolidColor(cursorColor),
+        keyboardOptions = if (multi) KeyboardOptions.Default else KeyboardOptions(imeAction = ImeAction.Done),
+        keyboardActions = if (multi) KeyboardActions.Default else KeyboardActions(onDone = { onDone() }),
+        modifier = (if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier).then(modifier),
+        decorationBox = { inner ->
+            Box(contentAlignment = if (multi) Alignment.TopStart else Alignment.CenterStart) {
+                if (value.isEmpty()) {
+                    Text(hint, color = hintColor, fontSize = fontSize.sp, lineHeight = (fontSize + 7).sp)
+                }
+                inner()
+            }
+        },
+    )
+}
+
+/** 라디오 버튼 한 줄 (줄 전체를 눌러도 선택돼요) */
+@Composable
+fun RadioRow(label: String, selected: Boolean, accent: Color, textColor: Color, onSelect: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .selectable(selected = selected, onClick = onSelect, role = Role.RadioButton),
+    ) {
+        RadioButton(
+            selected = selected,
+            onClick = null,
+            colors = RadioButtonDefaults.colors(selectedColor = accent, unselectedColor = Color(0xFFB0B3BF)),
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(label, fontSize = 15.sp, color = textColor)
+    }
+}
+
+/** 홈 목록의 카테고리 묶음 하나 */
+class TodoGroup(val category: Category?, val todos: List<Todo>, val done: Int, val total: Int) {
+    /** 제목줄 옆 개수: "완료/전체", 할 일이 없으면 빈 글자 */
+    val countText: String get() = if (total == 0) "" else "$done/$total"
+}
+
+/**
+ * 카테고리 관리 순서대로 모든 카테고리 묶음(할 일이 없어도 보임) +
+ * "분류 없음" 묶음(그런 할 일이 있을 때만, 맨 아래).
+ */
+fun buildGroups(categories: List<Category>, visible: List<Todo>, all: List<Todo>): List<TodoGroup> {
+    val ids = categories.map { it.id }.toSet()
+    fun isNone(t: Todo) = t.categoryId == null || t.categoryId !in ids
+    val groups = categories.map { c ->
+        val inAll = all.filter { it.categoryId == c.id }
+        TodoGroup(c, visible.filter { it.categoryId == c.id }, inAll.count { it.isDone }, inAll.size)
+    }
+    val noneAll = all.filter(::isNone)
+    return if (noneAll.isEmpty()) {
+        groups
+    } else {
+        groups + TodoGroup(null, visible.filter(::isNone), noneAll.count { it.isDone }, noneAll.size)
+    }
+}
+
+/** 카테고리 색 고르기: 동그라미 7개, 고른 것은 바깥 고리 표시 */
+@Composable
+fun ColorPicker(colors: List<Color>, selected: Int, ringColor: Color, onSelect: (Int) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        colors.forEachIndexed { i, c ->
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .then(if (i == selected) Modifier.border(2.5.dp, ringColor, CircleShape) else Modifier)
+                    .clickable { onSelect(i) },
+            ) {
+                Box(
+                    Modifier
+                        .size(if (i == selected) 24.dp else 30.dp)
+                        .clip(CircleShape)
+                        .background(c),
+                )
+            }
+        }
+    }
+}
+
+/** 카테고리 삭제 확인 (할 일이 붙어 있을 때만 띄움) */
+@Composable
+fun DeleteCategoryDialog(
+    category: Category,
+    count: Int,
+    accent: Color,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("'${category.name}' 카테고리를 지울까요?") },
+        text = { Text("이 카테고리의 할 일 ${count}개는 '$UNCATEGORIZED'으로 바뀌어요.") },
+        confirmButton = { TextButton(onClick = onConfirm) { Text("지우기", color = accent) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("취소", color = Color.Gray) } },
+        containerColor = Color.White,
+    )
+}

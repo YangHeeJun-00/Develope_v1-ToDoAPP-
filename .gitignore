@@ -1,0 +1,29 @@
+# Gradle / 빌드 결과
+.gradle/
+build/
+**/build/
+.kotlin/
+captures/
+.cxx/
+.externalNativeBuild/
+
+# 내 PC 전용 설정 (SDK 경로, 의견 보내기 주소 등)
+local.properties
+
+# Android Studio
+.idea/
+!.idea/codeStyles/
+*.iml
+
+# 결과물·서명 키
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# 기타
+.DS_Store
+build.log
+
+# Gradle wrapper jar 는 올립니다
+!gradle/wrapper/gradle-wrapper.jar

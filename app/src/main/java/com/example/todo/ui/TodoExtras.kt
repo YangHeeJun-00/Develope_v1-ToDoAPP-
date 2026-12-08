@@ -1,0 +1,205 @@
+package com.example.todo.ui
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.example.todo.data.Photos
+import com.example.todo.data.Subtask
+import com.example.todo.data.Todo
+import com.example.todo.data.alarmText
+
+/** 옵션 아이콘 색 (두 시안 공통) */
+object OptColors {
+    val Alarm = Color(0xFFD6336C)
+    val Photo = Color(0xFF12B886)
+    val Subs = Color(0xFF4C6EF5)
+    val Postpone = Color(0xFFE8590C)
+    val Again = Color(0xFF1C7ED6)
+    val Date = Color(0xFF7048E8)
+    val Category = Color(0xFF0C8599)
+    val Star = Color(0xFFE67700)
+    val Memo = Color(0xFF2F9E44)
+    val Proof = Color(0xFF2F9E44)
+}
+
+/** 카드에 붙는 알람 줄: 🔔 08:30 */
+@Composable
+fun AlarmLine(todo: Todo, modifier: Modifier = Modifier) {
+    val t = todo.alarmText() ?: return
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.padding(top = 3.dp)) {
+        StrokeIcon(IconPaths.BELL, OptColors.Alarm, 13.dp, strokeWidth = 2.6f)
+        Spacer(Modifier.width(4.dp))
+        Text(t, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = OptColors.Alarm)
+    }
+}
+
+/** 제목 옆 하위 할 일 개수 배지 "2/3" */
+@Composable
+fun SubsBadge(subs: List<Subtask>, color: Color) {
+    if (subs.isEmpty()) return
+    Text(
+        "${subs.count { it.isDone }}/${subs.size}",
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        color = color,
+        modifier = Modifier
+            .padding(start = 6.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(color.copy(alpha = 0.12f))
+            .padding(horizontal = 7.dp, vertical = 1.dp),
+    )
+}
+
+/** 할 일 아래의 하위 할 일 목록 (18dp 체크, 카테고리 색) */
+@Composable
+fun SubtaskList(subs: List<Subtask>, color: Color, textColor: Color, doneColor: Color, onToggle: (Subtask) -> Unit) {
+    Column {
+        subs.forEach { s ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 30.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .clickable { onToggle(s) },
+            ) {
+                SmallCheck(s.isDone, color, 18.dp)
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    s.title,
+                    fontSize = 14.sp,
+                    color = if (s.isDone) doneColor else textColor,
+                    textDecoration = if (s.isDone) TextDecoration.LineThrough else null,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun SmallCheck(done: Boolean, color: Color, size: Dp) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(size)
+            .clip(RoundedCornerShape(5.dp))
+            .background(if (done) color else Color.Transparent)
+            .border(1.5.dp, color, RoundedCornerShape(5.dp)),
+    ) {
+        if (done) StrokeIcon(IconPaths.CHECK, Color.White, size - 4.dp, strokeWidth = 3f)
+    }
+}
+
+@Composable
+private fun rememberPhoto(name: String, maxSide: Int): Bitmap? {
+    val context = LocalContext.current
+    val bmp by produceState<Bitmap?>(null, name, maxSide) { value = Photos.load(context, name, maxSide) }
+    return bmp
+}
+
+/** 카드 아래 큰 인증 사진: 168dp, 모서리 12dp, 오른쪽 아래 "✓ 인증" */
+@Composable
+fun PhotoBlock(name: String, modifier: Modifier = Modifier) {
+    var open by remember { mutableStateOf(false) }
+    val bmp = rememberPhoto(name, 900)
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(168.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Color(0xFFE9EAEE))
+            .clickable { open = true },
+    ) {
+        if (bmp != null) {
+            Image(
+                bmp.asImageBitmap(),
+                contentDescription = "인증 사진",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        Text(
+            "✓ 인증",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = Color.White,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(8.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(OptColors.Proof)
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+        )
+    }
+    if (open) PhotoViewer(name) { open = false }
+}
+
+/** 작은 사진 (옵션 시트의 오른쪽 값) */
+@Composable
+fun PhotoThumb(name: String, size: Dp) {
+    val bmp = rememberPhoto(name, 200)
+    Box(
+        Modifier
+            .size(size)
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color(0xFFE9EAEE)),
+    ) {
+        if (bmp != null) {
+            Image(bmp.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        }
+    }
+}
+
+/** 사진 크게 보기 (아무 데나 누르면 닫혀요) */
+@Composable
+fun PhotoViewer(name: String, onDismiss: () -> Unit) {
+    val bmp = rememberPhoto(name, 1600)
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .clickable(onClick = onDismiss),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (bmp != null) {
+                Image(bmp.asImageBitmap(), "인증 사진", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+            }
+        }
+    }
+}

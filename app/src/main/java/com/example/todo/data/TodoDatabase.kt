@@ -1,0 +1,104 @@
+package com.example.todo.data
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+
+@Database(entities = [Todo::class, Category::class, Subtask::class], version = 5, exportSchema = false)
+abstract class TodoDatabase : RoomDatabase() {
+    abstract fun todoDao(): TodoDao
+
+    companion object {
+        @Volatile private var instance: TodoDatabase? = null
+
+        private const val CREATE_CATEGORIES =
+            "CREATE TABLE IF NOT EXISTS categories (" +
+                "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, colorIndex INTEGER NOT NULL)"
+
+        /** 기본 카테고리 4개: 생활, 공부, 운동, 업무 */
+        private const val INSERT_DEFAULT_CATEGORIES =
+            "INSERT INTO categories (id, name, colorIndex) VALUES " +
+                "(1, '생활', 0), (2, '공부', 1), (3, '운동', 2), (4, '업무', 3)"
+
+        /** 1.0.0 → 1.1.0: 카테고리 표 추가, 할 일에 카테고리·별표 칸 추가. 기존 할 일은 "분류 없음". */
+        private val MIGRATION_1_3 = object : Migration(1, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(CREATE_CATEGORIES)
+                db.execSQL(INSERT_DEFAULT_CATEGORIES)
+                db.execSQL("ALTER TABLE todos ADD COLUMN categoryId INTEGER")
+                db.execSQL("ALTER TABLE todos ADD COLUMN starred INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        /**
+         * 이전 시험판(DB 2, 이모지 카테고리 글자) → 1.1.0.
+         * 겹치는 카테고리는 새 카테고리로 옮기고, 나머지는 "분류 없음".
+         */
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(CREATE_CATEGORIES)
+                db.execSQL(INSERT_DEFAULT_CATEGORIES)
+                db.execSQL(
+                    "CREATE TABLE todos_new (" +
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, title TEXT NOT NULL, " +
+                        "date INTEGER NOT NULL, isDone INTEGER NOT NULL, createdAt INTEGER NOT NULL, " +
+                        "categoryId INTEGER, starred INTEGER NOT NULL DEFAULT 0)",
+                )
+                db.execSQL(
+                    "INSERT INTO todos_new (id, title, date, isDone, createdAt, categoryId, starred) " +
+                        "SELECT id, title, date, isDone, createdAt, " +
+                        "CASE category WHEN 'PERSONAL' THEN 1 WHEN 'STUDY' THEN 2 " +
+                        "WHEN 'HEALTH' THEN 3 WHEN 'WORK' THEN 4 ELSE NULL END, 0 FROM todos",
+                )
+                db.execSQL("DROP TABLE todos")
+                db.execSQL("ALTER TABLE todos_new RENAME TO todos")
+            }
+        }
+
+        /** 빌드 2 → 3: 할 일에 메모 칸 추가 (1.0·시험판은 1→3, 2→3 다음에 이어서 실행됩니다) */
+        private val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE todos ADD COLUMN memo TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        /** 1.1.0 → 1.2.0: 알람·인증 사진 칸, 하위 할 일 표 추가 */
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE todos ADD COLUMN alarmMinute INTEGER")
+                db.execSQL("ALTER TABLE todos ADD COLUMN photo TEXT")
+                db.execSQL("ALTER TABLE todos ADD COLUMN photoAt INTEGER")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS subtasks (" +
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, todoId INTEGER NOT NULL, " +
+                        "title TEXT NOT NULL, isDone INTEGER NOT NULL, position INTEGER NOT NULL, " +
+                        "FOREIGN KEY(todoId) REFERENCES todos(id) ON UPDATE NO ACTION ON DELETE CASCADE)",
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_subtasks_todoId ON subtasks (todoId)"
+                )
+            }
+        }
+
+        /** 처음 설치할 때도 기본 카테고리를 넣어 둡니다. */
+        private val seedOnCreate = object : Callback() {
+            override fun onCreate(db: SupportSQLiteDatabase) {
+                db.execSQL(INSERT_DEFAULT_CATEGORIES)
+            }
+        }
+
+        /** 앱 전체에서 DB를 하나만 만들어 같이 쓰도록 합니다(싱글톤). */
+        fun get(context: Context): TodoDatabase =
+            instance ?: synchronized(this) {
+                instance ?: Room.databaseBuilder(
+                    context.applicationContext,
+                    TodoDatabase::class.java,
+                    "todo.db",
+                ).addMigrations(MIGRATION_1_3, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                    .addCallback(seedOnCreate)
+                    .build().also { instance = it }
+            }
+    }
+}
