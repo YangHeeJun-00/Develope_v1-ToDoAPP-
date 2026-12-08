@@ -48,6 +48,30 @@ class SettingsStore private constructor(context: Context) {
         prefs.edit().putString(KEY_FEEDBACK, list.joinToString("\n")).apply()
     }
 
+    /** 최근에 고른 기분 이모지 (앞이 가장 최근) */
+    private val _recentEmojis = MutableStateFlow(
+        (prefs.getString(KEY_RECENT_EMOJI, null) ?: "").split('\n').filter { it.isNotEmpty() },
+    )
+    val recentEmojis: StateFlow<List<String>> = _recentEmojis.asStateFlow()
+
+    fun useEmoji(emoji: String) {
+        val list = (listOf(emoji) + _recentEmojis.value.filter { it != emoji }).take(24)
+        _recentEmojis.value = list
+        prefs.edit().putString(KEY_RECENT_EMOJI, list.joinToString("\n")).apply()
+    }
+
+    /** 지도에서 최근 만든 색 (ARGB, 앞이 가장 최근) */
+    private val _mapColors = MutableStateFlow(
+        (prefs.getString(KEY_MAP_COLORS, null) ?: "").split(',').mapNotNull { it.trim().toLongOrNull()?.toInt() },
+    )
+    val mapColors: StateFlow<List<Int>> = _mapColors.asStateFlow()
+
+    fun useMapColor(color: Int) {
+        val list = (listOf(color) + _mapColors.value.filter { it != color }).take(8)
+        _mapColors.value = list
+        prefs.edit().putString(KEY_MAP_COLORS, list.joinToString(",") { (it.toLong() and 0xFFFFFFFFL).toString() }).apply()
+    }
+
     fun setCompletedToBottom(value: Boolean) {
         _completedToBottom.value = value
         prefs.edit().putBoolean(KEY_DONE_BOTTOM, value).apply()
@@ -70,6 +94,8 @@ class SettingsStore private constructor(context: Context) {
         private const val KEY_NAME = "profileName"
         private const val KEY_INTRO = "profileIntro"
         private const val KEY_FEEDBACK = "sentFeedback"
+        private const val KEY_RECENT_EMOJI = "recentEmojis"
+        private const val KEY_MAP_COLORS = "mapColors"
 
         @Volatile private var instance: SettingsStore? = null
 

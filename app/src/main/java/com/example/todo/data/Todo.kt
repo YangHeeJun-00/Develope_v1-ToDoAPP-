@@ -26,6 +26,8 @@ data class Todo(
     val photo: String? = null,
     /** 인증 사진을 붙인 시각 (밀리초) */
     val photoAt: Long? = null,
+    /** 여행 준비할 일이면 그 여행 id (여행 모아보기의 '준비할 일'에 보여요) */
+    val tripId: Long? = null,
 )
 
 /** 메모에서 빈 줄을 뺀 각 줄 */

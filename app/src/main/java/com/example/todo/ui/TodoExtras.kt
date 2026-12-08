@@ -126,7 +126,7 @@ fun SmallCheck(done: Boolean, color: Color, size: Dp) {
 }
 
 @Composable
-private fun rememberPhoto(name: String, maxSide: Int): Bitmap? {
+internal fun rememberPhoto(name: String, maxSide: Int): Bitmap? {
     val context = LocalContext.current
     val bmp by produceState<Bitmap?>(null, name, maxSide) { value = Photos.load(context, name, maxSide) }
     return bmp

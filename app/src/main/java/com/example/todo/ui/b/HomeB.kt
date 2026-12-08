@@ -71,6 +71,12 @@ import com.example.todo.ui.buildGroups
 import com.example.todo.ui.koDayFull
 import com.example.todo.ui.AlarmLine
 import com.example.todo.ui.HomeMonthCalendar
+import com.example.todo.ui.RecordsUi
+import com.example.todo.ui.TodayRecordCard
+import com.example.todo.ui.TripBanner
+import com.example.todo.ui.TripChipsRow
+import com.example.todo.ui.TripTagLine
+import com.example.todo.ui.at
 import com.example.todo.ui.PhotoBlock
 import com.example.todo.ui.SubsBadge
 import com.example.todo.ui.SubtaskList
@@ -86,7 +92,7 @@ import kotlin.math.sin
 
 /** 시안 B 홈: 큰 날짜 → 노란 진행 카드 → 주간 타일 → 카테고리 묶음(묶음별 + 로 바로 입력) */
 @Composable
-fun HomeB(vm: TodoViewModel, modifier: Modifier = Modifier) {
+fun HomeB(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) {
     val selectedDate by vm.selectedDate.collectAsStateWithLifecycle()
     val dayTodos by vm.dayTodos.collectAsStateWithLifecycle()
     val visible by vm.visibleTodos.collectAsStateWithLifecycle()
@@ -95,7 +101,11 @@ fun HomeB(vm: TodoViewModel, modifier: Modifier = Modifier) {
     val subtasks by vm.daySubtasks.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val sundayFirst by vm.settings.weekStartsSunday.collectAsStateWithLifecycle()
+    val trips by vm.trips.collectAsStateWithLifecycle()
+    val diaries by vm.diaries.collectAsStateWithLifecycle()
+    val recentEmojis by vm.settings.recentEmojis.collectAsStateWithLifecycle()
     val today = LocalDate.now()
+    val selTrip = trips.at(selectedDate)
     val groups = buildGroups(categories, visible, dayTodos)
 
     // 입력줄이 열려 있는 묶음 ("c<id>" 또는 "none"), 옵션 시트·수정 시트로 연 할 일
@@ -126,7 +136,28 @@ fun HomeB(vm: TodoViewModel, modifier: Modifier = Modifier) {
                     onSelect = vm::selectDate,
                     onMonth = vm::showMonth,
                     modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 16.dp),
+                    trips = trips,
+                    diaries = diaries,
+                    footer = {
+                        TripChipsRow(
+                            trips = trips,
+                            month = shownMonth,
+                            look = LookB,
+                            onOpen = { records.openTrip(it.id) },
+                            onNew = { records.tripNew = true },
+                        )
+                    },
                 )
+            }
+            if (selTrip != null) {
+                item(key = "trip-banner") {
+                    TripBanner(
+                        trip = selTrip,
+                        date = selectedDate,
+                        onOpen = { records.openTrip(selTrip.id) },
+                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp),
+                    )
+                }
             }
             item { Spacer(Modifier.height(10.dp)) }
             if (groups.isEmpty()) {
@@ -177,6 +208,25 @@ fun HomeB(vm: TodoViewModel, modifier: Modifier = Modifier) {
                         modifier = Modifier.animateItem(),
                     )
                 }
+            }
+            item(key = "record") {
+                TodayRecordCard(
+                    date = selectedDate,
+                    today = today,
+                    diary = diaries[selectedDate.toEpochDay()],
+                    dayTodos = dayTodos,
+                    trip = selTrip,
+                    recentEmojis = recentEmojis,
+                    look = LookB,
+                    onWrite = { emoji, picker -> records.openDiary(selectedDate, emoji, picker) },
+                    modifier = Modifier
+                        .animateItem()
+                        .padding(start = 20.dp, end = 20.dp, top = 20.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .border(1.dp, B.TileBorder, RoundedCornerShape(18.dp))
+                        .background(Color.White)
+                        .padding(16.dp),
+                )
             }
         }
     }
@@ -442,6 +492,7 @@ private fun TodoRowB(
                     )
                     SubsBadge(subs, color)
                 }
+                TripTagLine(todo)
                 AlarmLine(todo)
                 memo.forEach { line ->
                     Text(

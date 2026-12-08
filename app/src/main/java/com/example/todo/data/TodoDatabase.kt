@@ -7,9 +7,14 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
-@Database(entities = [Todo::class, Category::class, Subtask::class], version = 5, exportSchema = false)
+@Database(
+    entities = [Todo::class, Category::class, Subtask::class, Trip::class, Diary::class, RegionMark::class],
+    version = 6,
+    exportSchema = false,
+)
 abstract class TodoDatabase : RoomDatabase() {
     abstract fun todoDao(): TodoDao
+    abstract fun recordDao(): RecordDao
 
     companion object {
         @Volatile private var instance: TodoDatabase? = null
@@ -82,6 +87,30 @@ abstract class TodoDatabase : RoomDatabase() {
             }
         }
 
+        /** 1.2.1 → 새 버전: 여행·일기·지도 표 추가, 할 일에 여행 칸 추가 */
+        private val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE todos ADD COLUMN tripId INTEGER")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS trips (" +
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, name TEXT NOT NULL, " +
+                        "startDay INTEGER NOT NULL, endDay INTEGER NOT NULL, colorIndex INTEGER NOT NULL, " +
+                        "createdAt INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS diaries (" +
+                        "day INTEGER PRIMARY KEY NOT NULL, emoji TEXT, text TEXT NOT NULL DEFAULT '', " +
+                        "places TEXT NOT NULL DEFAULT '', updatedAt INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS regions (" +
+                        "regionId TEXT PRIMARY KEY NOT NULL, color INTEGER NOT NULL, " +
+                        "mode TEXT NOT NULL DEFAULT 'color', photos TEXT NOT NULL DEFAULT '', " +
+                        "cover INTEGER NOT NULL DEFAULT 0, memo TEXT NOT NULL DEFAULT '', paintedAt INTEGER NOT NULL)",
+                )
+            }
+        }
+
         /** 처음 설치할 때도 기본 카테고리를 넣어 둡니다. */
         private val seedOnCreate = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
@@ -96,7 +125,7 @@ abstract class TodoDatabase : RoomDatabase() {
                     context.applicationContext,
                     TodoDatabase::class.java,
                     "todo.db",
-                ).addMigrations(MIGRATION_1_3, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                ).addMigrations(MIGRATION_1_3, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
                     .addCallback(seedOnCreate)
                     .build().also { instance = it }
             }

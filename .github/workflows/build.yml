@@ -1,0 +1,65 @@
+name: APK 빌드
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v5
+
+      # 의견 보내기 주소는 저장소에 올리지 않고 Secret에서 읽어요 (없으면 빈 값)
+      - name: local.properties 만들기
+        env:
+          FEEDBACK_EMAIL: ${{ secrets.FEEDBACK_EMAIL }}
+        run: |
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+          echo "feedback.email=$FEEDBACK_EMAIL" >> local.properties
+
+      # PC와 같은 서명 키를 쓰면 GitHub에서 만든 APK로도 기존 앱 위에 업데이트돼요
+      - name: 서명 키 준비 (있을 때만)
+        env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+            mkdir -p "$HOME/.android"
+            echo "$DEBUG_KEYSTORE_BASE64" | base64 -d > "$HOME/.android/debug.keystore"
+            echo "PC 서명 키로 빌드합니다."
+          else
+            echo "::notice::DEBUG_KEYSTORE_BASE64 Secret이 없어서 임시 키로 서명합니다. 기존 앱 위에 업데이트되지 않아요."
+          fi
+
+      - name: SDK 라이선스 동의
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+
+      - name: APK 빌드 (시안 A, B)
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon assembleDesignADebug assembleDesignBDebug
+
+      - name: 파일 이름에 버전 붙이기
+        id: names
+        run: |
+          VERSION=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+          mkdir -p out
+          cp app/build/outputs/apk/designA/debug/app-designA-debug.apk "out/TodoApp-A-$VERSION.apk"
+          cp app/build/outputs/apk/designB/debug/app-designB-debug.apk "out/TodoApp-B-$VERSION.apk"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          ls -l out
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: TodoApp-${{ steps.names.outputs.version }}
+          path: out/*.apk
+          if-no-files-found: error

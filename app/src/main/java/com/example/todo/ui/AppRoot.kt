@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.todo.ui.a.HomeA
 import com.example.todo.ui.a.SettingsA
@@ -35,18 +36,23 @@ import com.example.todo.ui.b.HomeB
 import com.example.todo.ui.b.SettingsB
 import com.example.todo.ui.theme.A
 import com.example.todo.ui.theme.B
+import com.example.todo.ui.theme.CurrentLook
 import com.example.todo.ui.theme.IsDesignA
 
 enum class Page(val label: String, val icon: ImageVector) {
     HOME("홈", AppIcons.Home),
+    MAP("지도", AppIcons.Map),
     SETTINGS("설정", AppIcons.Settings),
 }
 
-/** 앱 뼈대: 하단 메뉴(홈 / 설정)와 그 위의 화면 */
+/** 앱 뼈대: 하단 메뉴(홈 / 지도 / 설정)와 그 위의 화면 */
 @Composable
 fun AppRoot() {
     var page by rememberSaveable { mutableStateOf(Page.HOME) }
     val vm: TodoViewModel = viewModel()
+    val trips by vm.trips.collectAsStateWithLifecycle()
+    val sundayFirst by vm.settings.weekStartsSunday.collectAsStateWithLifecycle()
+    val records = rememberRecordsUi()
 
     // 상태 표시줄 글자색: 시안 A 홈은 파란 헤더 위라 흰 글자, 나머지는 검은 글자
     val activity = LocalActivity.current as? ComponentActivity
@@ -64,21 +70,26 @@ fun AppRoot() {
         onDispose { }
     }
 
-    // 설정 화면에서 뒤로 가기 → 홈
+    // 지도·설정 화면에서 뒤로 가기 → 홈
     BackHandler(enabled = page != Page.HOME) { page = Page.HOME }
 
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0),
-        bottomBar = { BottomBar(page) { page = it } },
-    ) { inner ->
-        val m = Modifier
-            .padding(inner)
-            .consumeWindowInsets(inner)
-        when (page) {
-            Page.HOME -> if (IsDesignA) HomeA(vm, m) else HomeB(vm, m)
-            Page.SETTINGS -> if (IsDesignA) SettingsA(vm, m) else SettingsB(vm, m)
+    ProvideTrips(trips) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0),
+            bottomBar = { BottomBar(page) { page = it } },
+        ) { inner ->
+            val m = Modifier
+                .padding(inner)
+                .consumeWindowInsets(inner)
+            when (page) {
+                Page.HOME -> if (IsDesignA) HomeA(vm, records, m) else HomeB(vm, records, m)
+                Page.MAP -> MapScreen(vm, records, m)
+                Page.SETTINGS -> if (IsDesignA) SettingsA(vm, m) else SettingsB(vm, m)
+            }
         }
+        // 기록 창 · 새 여행 · 여행 모아보기 (홈과 지도에서 같이 써요)
+        RecordsOverlays(vm, records, CurrentLook, sundayFirst)
     }
 }
 

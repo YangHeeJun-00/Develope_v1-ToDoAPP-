@@ -34,7 +34,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.todo.data.Category
+import com.example.todo.data.Diary
 import com.example.todo.data.Todo
+import com.example.todo.data.Trip
 import com.example.todo.ui.theme.Look
 import com.example.todo.ui.theme.SatBlue
 import com.example.todo.ui.theme.SunRed
@@ -143,7 +145,7 @@ fun ringSegments(todos: List<Todo>, categories: List<Category>, look: Look): Lis
         .map { t -> RingSeg(look.cat(categories.byId(t.categoryId)?.colorIndex), t.isDone) }
 }
 
-/** 홈 달력의 날짜 한 칸 (38dp 고리 + 26dp 숫자 원) */
+/** 홈 달력의 날짜 한 칸 (38dp 고리 + 26dp 숫자 원, 뒤에 여행 띠, 아래에 기분 이모지) */
 @Composable
 fun RingDayCell(
     date: LocalDate,
@@ -153,57 +155,94 @@ fun RingDayCell(
     segments: List<RingSeg>,
     look: Look,
     onClick: () -> Unit,
+    trip: Trip? = null,
+    diary: Diary? = null,
 ) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .padding(vertical = 2.dp)
-            .size(42.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
-    ) {
-        if (segments.isNotEmpty()) {
-            Canvas(Modifier.size(38.dp)) {
-                val stroke = 4.5.dp.toPx()
-                val inset = stroke / 2
-                val arcSize = Size(size.width - stroke, size.height - stroke)
-                val seg = 360f / segments.size
-                val gap = min(4f, seg * 0.18f)
-                val alphaMul = if (inMonth) 1f else 0.45f
-                segments.forEachIndexed { i, s ->
-                    drawArc(
-                        color = s.color.copy(alpha = (if (s.done) 1f else 0.35f) * alphaMul),
-                        startAngle = -90f + i * seg + gap / 2,
-                        sweepAngle = seg - gap,
-                        useCenter = false,
-                        topLeft = Offset(inset, inset),
-                        size = arcSize,
-                        style = Stroke(width = stroke),
-                    )
-                }
-            }
+    val fade = if (inMonth) 1f else 0.45f
+    Box(Modifier.fillMaxWidth().height(52.dp)) {
+        if (trip != null) {
+            Box(
+                Modifier
+                    .padding(top = 6.dp)
+                    .fillMaxWidth()
+                    .height(34.dp)
+                    .clip(tripBandShape(date == trip.start, date == trip.end))
+                    .background(trip.colors().second.copy(alpha = fade)),
+            )
         }
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(26.dp)
+                .align(Alignment.TopCenter)
+                .padding(top = 2.dp)
+                .size(42.dp)
                 .clip(CircleShape)
-                .background(if (selected) look.selectedDisk else Color.Transparent),
+                .clickable(onClick = onClick),
         ) {
-            Text(
-                "${date.dayOfMonth}",
-                fontSize = 13.sp,
-                fontWeight = if (isToday || selected) FontWeight.ExtraBold else FontWeight.Medium,
-                color = when {
-                    isToday -> look.primary
-                    else -> dayColor(date, look)
-                }.let { if (inMonth) it else it.copy(alpha = 0.35f) },
-            )
+            if (segments.isNotEmpty()) {
+                Canvas(Modifier.size(38.dp)) {
+                    val stroke = 4.5.dp.toPx()
+                    val inset = stroke / 2
+                    val arcSize = Size(size.width - stroke, size.height - stroke)
+                    val seg = 360f / segments.size
+                    val gap = if (segments.size > 1) min(4f, seg * 0.18f) else 0f
+                    segments.forEachIndexed { i, s ->
+                        drawArc(
+                            color = s.color.copy(alpha = (if (s.done) 1f else 0.35f) * fade),
+                            startAngle = -90f + i * seg + gap / 2,
+                            sweepAngle = seg - gap,
+                            useCenter = false,
+                            topLeft = Offset(inset, inset),
+                            size = arcSize,
+                            style = Stroke(width = stroke),
+                        )
+                    }
+                }
+            }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(if (selected) look.selectedDisk else Color.Transparent),
+            ) {
+                Text(
+                    "${date.dayOfMonth}",
+                    fontSize = 13.sp,
+                    fontWeight = if (isToday || selected) FontWeight.ExtraBold else FontWeight.Medium,
+                    color = when {
+                        isToday -> look.primary
+                        else -> dayColor(date, look)
+                    }.let { if (inMonth) it else it.copy(alpha = 0.35f) },
+                )
+            }
+        }
+        if (diary != null) {
+            val emoji = diary.emoji
+            if (!emoji.isNullOrEmpty()) {
+                Text(
+                    emoji,
+                    fontSize = 12.sp,
+                    lineHeight = 13.sp,
+                    textAlign = TextAlign.Center,
+                    color = Color.Black.copy(alpha = fade),
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 38.dp),
+                )
+            } else {
+                Box(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 44.dp)
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(look.primary.copy(alpha = fade)),
+                )
+            }
         }
     }
 }
 
-/** 홈 달력: 달 이동 줄 + 요일 + 42칸 + 설명 */
+/** 홈 달력: 달 이동 줄 + 요일 + 42칸 + 설명 (+ 아래 칸: 이 달의 여행 칩) */
 @Composable
 fun HomeMonthCalendar(
     month: YearMonth,
@@ -216,6 +255,9 @@ fun HomeMonthCalendar(
     onSelect: (LocalDate) -> Unit,
     onMonth: (YearMonth) -> Unit,
     modifier: Modifier = Modifier,
+    trips: List<Trip> = emptyList(),
+    diaries: Map<Long, Diary> = emptyMap(),
+    footer: @Composable () -> Unit = {},
 ) {
     Column(modifier) {
         MonthNav(month, look, onPrev = { onMonth(month.minusMonths(1)) }, onNext = { onMonth(month.plusMonths(1)) })
@@ -230,6 +272,8 @@ fun HomeMonthCalendar(
                 segments = ringSegments(monthTodos[date].orEmpty(), categories, look),
                 look = look,
                 onClick = { onSelect(date) },
+                trip = trips.at(date),
+                diary = diaries[date.toEpochDay()],
             )
         }
         Spacer(Modifier.height(6.dp))
@@ -240,6 +284,14 @@ fun HomeMonthCalendar(
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
         )
+        Text(
+            "색 띠는 여행 기간 · 숫자 아래 이모지는 기록을 남긴 날",
+            fontSize = 11.sp,
+            color = look.sub,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+        )
+        footer()
     }
 }
 

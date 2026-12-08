@@ -6,6 +6,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.todo.data.Alarms
 import com.example.todo.data.Category
+import com.example.todo.data.Diary
+import com.example.todo.data.KoreaMap
+import com.example.todo.data.RegionMark
+import com.example.todo.data.Trip
 import com.example.todo.data.Photos
 import com.example.todo.data.SettingsStore
 import com.example.todo.data.Subtask
@@ -21,6 +25,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -39,6 +44,9 @@ const val GRID_CELLS = 42
 private val doneBottomOrder = compareBy<Todo>({ it.isDone }, { !it.starred }, { it.createdAt })
 private val addedOrder = compareBy<Todo>({ !it.starred }, { it.createdAt })
 
+/** 여행 준비할 일이 들어가는 카테고리 이름 */
+const val TRIP_CATEGORY = "여행"
+
 /**
  * ViewModel: 화면(Composable)과 데이터(Room·설정) 사이의 중간 관리자.
  * 화면이 회전돼도 살아남고, DB 작업은 viewModelScope 코루틴에서 처리합니다.
@@ -47,6 +55,7 @@ private val addedOrder = compareBy<Todo>({ !it.starred }, { it.createdAt })
 class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
 
     private val dao = TodoDatabase.get(app).todoDao()
+    private val records = TodoDatabase.get(app).recordDao()
     val settings = SettingsStore.get(app)
 
     private val _selectedDate = MutableStateFlow(LocalDate.now())
@@ -89,6 +98,107 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
     val categoryCounts: StateFlow<Map<Long, Int>> = dao.getCategoryCounts()
         .map { list -> list.associate { it.categoryId to it.count } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    // ── 여행·일기·지도 ──
+
+    val trips: StateFlow<List<Trip>> = records.getTrips()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** 날짜(epochDay) → 그날 기록 */
+    val diaries: StateFlow<Map<Long, Diary>> = records.getDiaries()
+        .map { list -> list.associateBy { it.day } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** 지역 id → 칠한 기록 */
+    val regions: StateFlow<Map<String, RegionMark>> = records.getRegions()
+        .map { list -> list.associateBy { it.regionId } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** 시·군 경계 지도 (처음 쓸 때 한 번 읽어요) */
+    val koreaMap: KoreaMap by lazy { KoreaMap.get(app) }
+
+    /** 여행 기간의 할 일 + 그 여행의 준비할 일 */
+    fun tripTodos(trip: Trip): Flow<List<Todo>> = records.getTripTodos(trip.id, trip.startDay, trip.endDay)
+
+    fun saveDiary(date: LocalDate, emoji: String?, text: String, places: List<String>) {
+        val d = Diary(
+            day = date.toEpochDay(),
+            emoji = emoji?.takeIf { it.isNotBlank() },
+            text = text.trim(),
+            places = places.map { it.trim() }.filter { it.isNotEmpty() }.distinct().joinToString("\n"),
+        )
+        viewModelScope.launch {
+            if (d.isEmpty) records.deleteDiary(d.day) else records.upsertDiary(d)
+        }
+        if (!d.emoji.isNullOrEmpty()) settings.useEmoji(d.emoji)
+    }
+
+    fun deleteDiary(date: LocalDate) {
+        viewModelScope.launch { records.deleteDiary(date.toEpochDay()) }
+    }
+
+    fun addTrip(name: String, start: LocalDate, end: LocalDate, colorIndex: Int, onCreated: (Long) -> Unit = {}) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        val (a, b) = if (end.isBefore(start)) end to start else start to end
+        viewModelScope.launch {
+            val id = records.insertTrip(Trip(name = trimmed, startDay = a.toEpochDay(), endDay = b.toEpochDay(), colorIndex = colorIndex))
+            onCreated(id)
+        }
+    }
+
+    fun deleteTrip(trip: Trip) {
+        viewModelScope.launch { records.deleteTrip(trip.id) }
+    }
+
+    /** 여행 준비할 일의 날짜: 떠나기 전날 (이미 지났으면 오늘) */
+    fun prepDate(trip: Trip): LocalDate {
+        val before = trip.start.minusDays(1)
+        val today = LocalDate.now()
+        return if (before.isBefore(today)) today else before
+    }
+
+    /** 준비할 일 추가: '여행' 카테고리(없으면 만들어요)에 넣고 여행 표시를 붙여요. */
+    fun addPrep(trip: Trip, title: String) {
+        val trimmed = title.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            var cat = dao.getCategories().first().firstOrNull { it.name == TRIP_CATEGORY }
+            if (cat == null) {
+                dao.insertCategory(Category(name = TRIP_CATEGORY, colorIndex = 5))
+                cat = dao.getCategories().first().firstOrNull { it.name == TRIP_CATEGORY }
+            }
+            dao.insert(Todo(title = trimmed, date = prepDate(trip).toEpochDay(), categoryId = cat?.id, tripId = trip.id))
+        }
+    }
+
+    /** 지도에 칠하기 (사진은 미리 photos 폴더에 저장된 이름). 빠진 사진 파일은 지워요. */
+    fun saveRegion(mark: RegionMark) {
+        viewModelScope.launch {
+            val old = regions.value[mark.regionId]
+            old?.photoList()?.filter { it !in mark.photoList() }?.forEach { Photos.delete(app, it) }
+            records.putRegion(mark)
+        }
+        settings.useMapColor(mark.color)
+    }
+
+    fun deleteRegion(id: String) {
+        viewModelScope.launch {
+            regions.value[id]?.photoList()?.forEach { Photos.delete(app, it) }
+            records.deleteRegion(id)
+        }
+    }
+
+    /** 지도 창에서 고른 사진을 저장하고 파일 이름을 돌려줘요. */
+    fun importPhoto(uri: Uri, onSaved: (String) -> Unit) {
+        viewModelScope.launch { Photos.save(app, uri)?.let(onSaved) }
+    }
+
+    /** 저장하지 않고 닫은 창에서 새로 넣었던 사진 파일 지우기 */
+    fun discardPhotos(names: List<String>) {
+        val kept = regions.value.values.flatMap { it.photoList() }.toSet()
+        names.filter { it !in kept }.forEach { Photos.delete(app, it) }
+    }
 
     init {
         // 앱을 켤 때 알람을 다시 걸어 둡니다 (업데이트·강제 종료 뒤에도 울리도록)
