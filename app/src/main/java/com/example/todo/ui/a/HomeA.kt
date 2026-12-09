@@ -1,5 +1,6 @@
 package com.example.todo.ui.a
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -28,13 +29,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -710,22 +715,41 @@ private fun AddSheetA(
     onAdd: (String, Long?, String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     var text by rememberSaveable { mutableStateOf("") }
     var memo by rememberSaveable { mutableStateOf("") }
     var categoryId by rememberSaveable { mutableStateOf(initialCategoryId) }
+    // 한 글자라도 적었으면 바깥을 누르거나 끌어내리거나 뒤로 가기를 해도 바로 닫지 않고 물어봐요.
+    var askClose by rememberSaveable { mutableStateOf(false) }
+    var closing by remember { mutableStateOf(false) }
+    val confirmChange: (SheetValue) -> Boolean = remember {
+        { value ->
+            val typed = text.isNotEmpty() || memo.isNotEmpty()
+            if (value == SheetValue.Hidden && typed && !closing) {
+                askClose = true
+                false
+            } else {
+                true
+            }
+        }
+    }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = confirmChange)
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         delay(200)
         runCatching { focus.requestFocus() }
+    }
+    val close = {
+        closing = true
+        askClose = false
+        scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
     }
     val submit = {
         if (text.isNotBlank()) {
             onAdd(text, categoryId, memo)
             text = ""
             memo = ""
-            scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
+            close()
         }
     }
 
@@ -734,7 +758,16 @@ private fun AddSheetA(
         sheetState = sheetState,
         containerColor = A.Card,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        // 뒤로 가기는 아래 BackHandler가 맡아요 (적은 게 있으면 먼저 물어봐요).
+        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
     ) {
+        BackHandler {
+            if (text.isNotEmpty() || memo.isNotEmpty()) {
+                askClose = true
+                return@BackHandler
+            }
+            close()
+        }
         Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
             Text(
                 "${date.monthValue}월 ${date.dayOfMonth}일에 추가",
@@ -772,7 +805,33 @@ private fun AddSheetA(
             Spacer(Modifier.height(22.dp))
             PrimaryButtonA("추가하기", text.isNotBlank(), Modifier.fillMaxWidth()) { submit() }
         }
+        if (askClose) {
+            DiscardDraftDialog(
+                onDiscard = { close() },
+                onKeep = {
+                    askClose = false
+                    runCatching { focus.requestFocus() }
+                },
+            )
+        }
     }
+}
+
+/** 적던 할 일을 버리고 닫을지 묻는 창 */
+@Composable
+private fun DiscardDraftDialog(onDiscard: () -> Unit, onKeep: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onKeep,
+        title = { Text("적던 할 일을 지우고 닫을까요?", color = A.Text) },
+        text = { Text("닫으면 지금까지 적은 내용이 사라져요.", color = A.Sub) },
+        confirmButton = {
+            TextButton(onClick = onDiscard) { Text("닫기", color = DangerRed, fontWeight = FontWeight.Bold) }
+        },
+        dismissButton = {
+            TextButton(onClick = onKeep) { Text("계속 쓰기", color = A.Primary, fontWeight = FontWeight.Bold) }
+        },
+        containerColor = A.Card,
+    )
 }
 
 /** 할 일을 누르면 열리는 "할 일 자세히" 시트: 제목·메모·카테고리 고치기, 삭제 */
