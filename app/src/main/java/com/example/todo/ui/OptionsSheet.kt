@@ -56,7 +56,6 @@ import com.example.todo.data.Subtask
 import com.example.todo.data.Todo
 import com.example.todo.data.alarmText
 import com.example.todo.ui.theme.DangerRed
-import com.example.todo.ui.theme.IsDesignA
 import com.example.todo.ui.theme.Look
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -104,7 +103,7 @@ fun TodoOptionsSheet(
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     todo.title,
-                    fontSize = if (IsDesignA) 18.sp else 21.sp,
+                    fontSize = 18.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = look.text,
                     maxLines = 2,
@@ -244,7 +243,7 @@ private fun MainPage(
                     Text(
                         label,
                         fontSize = 15.sp,
-                        fontWeight = if (IsDesignA) FontWeight.SemiBold else FontWeight.Medium,
+                        fontWeight = FontWeight.SemiBold,
                         color = look.text,
                         maxLines = 1,
                         softWrap = false,
@@ -260,16 +259,16 @@ private fun MainPage(
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         BottomButton(
             "수정하기", IconPaths.EDIT,
-            fg = if (IsDesignA) look.primary else look.text,
-            bg = if (IsDesignA) Color(0xFFEAEEFD) else look.fieldBg,
+            fg = look.primary,
+            bg = Color(0xFFEAEEFD),
             border = null, look = look,
             modifier = Modifier.weight(1f),
         ) { onEdit() }
         BottomButton(
             "삭제하기", IconPaths.TRASH,
             fg = DangerRed,
-            bg = if (IsDesignA) Color(0xFFFDEDF2) else Color.White,
-            border = if (IsDesignA) null else Color(0xFFEDE8E4), look = look,
+            bg = Color(0xFFFDEDF2),
+            border = null, look = look,
             modifier = Modifier.weight(1f),
         ) {
             vm.deleteTodo(todo)
@@ -338,7 +337,7 @@ private fun BottomButton(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
         modifier = modifier
-            .height(if (IsDesignA) 52.dp else 50.dp)
+            .height(52.dp)
             .clip(shape)
             .background(if (enabled) bg else bg.copy(alpha = 0.4f))
             .then(if (border != null) Modifier.border(1.5.dp, border, shape) else Modifier)

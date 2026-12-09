@@ -32,12 +32,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.todo.ui.a.HomeA
 import com.example.todo.ui.a.SettingsA
-import com.example.todo.ui.b.HomeB
-import com.example.todo.ui.b.SettingsB
 import com.example.todo.ui.theme.A
-import com.example.todo.ui.theme.B
 import com.example.todo.ui.theme.CurrentLook
-import com.example.todo.ui.theme.IsDesignA
 
 enum class Page(val label: String, val icon: ImageVector) {
     HOME("홈", AppIcons.Home),
@@ -54,9 +50,9 @@ fun AppRoot() {
     val sundayFirst by vm.settings.weekStartsSunday.collectAsStateWithLifecycle()
     val records = rememberRecordsUi()
 
-    // 상태 표시줄 글자색: 시안 A 홈은 파란 헤더 위라 흰 글자, 나머지는 검은 글자
+    // 상태 표시줄 글자색: 홈은 파란 헤더 위라 흰 글자, 나머지는 검은 글자
     val activity = LocalActivity.current as? ComponentActivity
-    val lightStatusIcons = IsDesignA && page == Page.HOME
+    val lightStatusIcons = page == Page.HOME
     DisposableEffect(lightStatusIcons) {
         val transparent = android.graphics.Color.TRANSPARENT
         activity?.enableEdgeToEdge(
@@ -83,9 +79,9 @@ fun AppRoot() {
                 .padding(inner)
                 .consumeWindowInsets(inner)
             when (page) {
-                Page.HOME -> if (IsDesignA) HomeA(vm, records, m) else HomeB(vm, records, m)
+                Page.HOME -> HomeA(vm, records, m)
                 Page.MAP -> MapScreen(vm, records, m)
-                Page.SETTINGS -> if (IsDesignA) SettingsA(vm, m) else SettingsB(vm, m)
+                Page.SETTINGS -> SettingsA(vm, m)
             }
         }
         // 기록 창 · 새 여행 · 여행 모아보기 (홈과 지도에서 같이 써요)
@@ -95,9 +91,9 @@ fun AppRoot() {
 
 @Composable
 private fun BottomBar(current: Page, onSelect: (Page) -> Unit) {
-    val selected = if (IsDesignA) A.Primary else B.Coral
-    val unselected = if (IsDesignA) A.Sub else B.Sub
-    val divider = if (IsDesignA) A.Divider else B.Divider
+    val selected = A.Primary
+    val unselected = A.Sub
+    val divider = A.Divider
     Column {
         HorizontalDivider(color = divider)
         NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {

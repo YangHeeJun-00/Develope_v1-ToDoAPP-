@@ -95,7 +95,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
-/** 시안 A 홈: 파란 헤더(날짜·프로필·소개·진행 링) → 흰 달력 카드 → "할 일 N" → 카드 목록 → + 버튼. 전체가 한 번에 스크롤돼요. */
+/** 홈: 파란 헤더(날짜·프로필·소개·진행 링) → 흰 달력 카드 → "할 일 N" → 카드 목록 → + 버튼. 전체가 한 번에 스크롤돼요. */
 @Composable
 fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) {
     val selectedDate by vm.selectedDate.collectAsStateWithLifecycle()

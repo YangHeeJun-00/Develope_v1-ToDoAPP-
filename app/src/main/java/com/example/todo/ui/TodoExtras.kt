@@ -43,7 +43,7 @@ import com.example.todo.data.Subtask
 import com.example.todo.data.Todo
 import com.example.todo.data.alarmText
 
-/** 옵션 아이콘 색 (두 시안 공통) */
+/** 옵션 아이콘 색 */
 object OptColors {
     val Alarm = Color(0xFFD6336C)
     val Photo = Color(0xFF12B886)

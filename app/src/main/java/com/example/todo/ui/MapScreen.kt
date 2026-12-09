@@ -108,8 +108,6 @@ import com.example.todo.data.RegionMark
 import com.example.todo.data.Trip
 import com.example.todo.ui.theme.A
 import com.example.todo.ui.theme.CurrentLook
-import com.example.todo.ui.theme.B
-import com.example.todo.ui.theme.IsDesignA
 import com.example.todo.ui.theme.Look
 import com.example.todo.ui.theme.SunRed
 import kotlinx.coroutines.Dispatchers
@@ -123,7 +121,7 @@ import kotlin.math.roundToInt
 
 // ───────────────────────── 지도 색 ─────────────────────────
 
-/** 지도 탭에서 쓰는 색 (시안마다 조금씩 달라요) */
+/** 지도 탭에서 쓰는 색 */
 private class MapLook(
     val sea: Color,
     val regionLine: Color,
@@ -151,20 +149,7 @@ private val MapA = MapLook(
     palette = listOf(0xFF4C6EF5, 0xFF12B886, 0xFFFAB005, 0xFFFD7E14, 0xFFE64980, 0xFF7950F2).map { it.toInt() },
 )
 
-private val MapB = MapLook(
-    sea = Color(0xFFF4ECE4),
-    regionLine = Color(0xFFE9DED5),
-    provinceLine = Color(0xFFB29C8C),
-    ink = B.Text,
-    muted = B.Sub,
-    line = B.Divider,
-    soft = B.PillBg,
-    dashed = Color(0xFFE9B3A5),
-    field = Color(0xFFFBF6F2),
-    palette = listOf(0xFFF76707, 0xFF37B24D, 0xFF339AF0, 0xFFF2B200, 0xFFF06595, 0xFF845EF7).map { it.toInt() },
-)
-
-private val CurrentMapLook: MapLook get() = if (IsDesignA) MapA else MapB
+private val CurrentMapLook: MapLook get() = MapA
 
 // ───────────────────────── 지도 모양 ─────────────────────────
 
@@ -314,21 +299,21 @@ fun MapScreen(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifi
     Column(
         modifier
             .fillMaxSize()
-            .background(if (IsDesignA) A.Bg else B.Bg)
+            .background(A.Bg)
             .statusBarsPadding()
-            .padding(horizontal = if (IsDesignA) 16.dp else 20.dp)
-            .padding(top = if (IsDesignA) 16.dp else 12.dp, bottom = 12.dp),
+            .padding(horizontal = 16.dp)
+            .padding(top = 16.dp, bottom = 12.dp),
     ) {
         // 제목 + 다녀온 곳 수
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = if (IsDesignA) 4.dp else 0.dp),
+            modifier = Modifier.padding(horizontal = 4.dp),
         ) {
             Text(
                 "지도",
-                fontSize = if (IsDesignA) 30.sp else 36.sp,
+                fontSize = 30.sp,
                 fontWeight = FontWeight.ExtraBold,
-                color = if (IsDesignA) A.Text else B.Coral,
+                color = A.Text,
                 modifier = Modifier.weight(1f),
             )
             Text(
@@ -349,7 +334,7 @@ fun MapScreen(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifi
             Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(if (IsDesignA) 20.dp else 18.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .background(ml.sea),
         ) {
             Canvas(
@@ -480,19 +465,13 @@ fun MapScreen(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifi
         val recent = remember(map, marks) {
             if (map == null) emptyList() else marks.values.sortedByDescending { it.paintedAt }.mapNotNull { map.region(it.regionId) }.take(3)
         }
-        val cardShape = RoundedCornerShape(if (IsDesignA) 20.dp else 18.dp)
+        val cardShape = RoundedCornerShape(20.dp)
         Column(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 220.dp)
-                .then(
-                    if (IsDesignA) {
-                        Modifier.shadow(3.dp, cardShape, ambientColor = Color(0x402B4ACB), spotColor = Color(0x402B4ACB))
-                    } else {
-                        Modifier.border(1.dp, B.Divider, cardShape)
-                    },
-                )
+                .shadow(3.dp, cardShape, ambientColor = Color(0x402B4ACB), spotColor = Color(0x402B4ACB))
                 .clip(cardShape)
                 .background(Color.White)
                 .verticalScroll(rememberScrollState())

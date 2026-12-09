@@ -67,7 +67,7 @@ fun FeedbackPage(vm: TodoViewModel, look: Look, background: Color, modifier: Mod
     var withInfo by rememberSaveable { mutableStateOf(true) }
 
     val send = {
-        val subject = "[TodoAPP] 의견 · $kind (할 일 ${BuildConfig.DESIGN})"
+        val subject = "[TodoAPP] 의견 · $kind"
         val body = text.trim() + if (withInfo) {
             "\n\n— 앱 ${BuildConfig.VERSION_NAME} (빌드 ${BuildConfig.VERSION_CODE}) · " +
                 "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}"

@@ -11,20 +11,16 @@
 - **인증 사진**: 카메라로 찍거나 앨범에서 골라 할 일 아래에 크게 보여 줘요.
 - **하위 할 일**: 할 일 아래 작은 체크 목록과 "2/3" 개수 표시.
 - **날짜 옮기기**: 한 달 달력에서 날짜를 누르면 바로 옮겨져요 (남은 할 일이 있는 날은 점 표시).
-- **프로필 헤더** (시안 A): 날짜 / 프로필(이름) / 한 줄 소개.
+- **프로필 헤더**: 날짜 / 프로필(이름) / 한 줄 소개.
+- **맨 위로 / 맨 아래로**: 홈 오른쪽(+ 버튼 위)의 동그라미 두 개 버튼.
 - **지도** (가운데 메뉴): 우리나라 161개 시·군 경계 지도. 지역을 누르면 창이 열려 색(RGB 0~255)이나 사진으로 채우고 메모를 남겨요. 두 손가락으로 확대, 끌어서 이동. 경계 자료: 통계청 2018 시군구 경계([southkorea-maps](https://github.com/southkorea/southkorea-maps)).
 - **하루 기록**: 기분 이모지(최근 쓴 것 + 8가지 묶음, 키보드로 아무 이모지나), 한 줄, 장소(지금 위치 또는 직접 적기). 달력 숫자 아래에 이모지가 보여요.
 - **여행**: 이름·기간·색을 정해 만들면 달력에 색 띠가 생겨요. 여행 모아보기에서 준비할 일과 날짜별 기록을 한눈에 봐요.
 - **설정**: 완료한 할 일 숨기기, 완료된 할 일 맨 밑으로 이동, 한 주의 시작, 의견 보내기(메일), 업데이트 내역.
 
-## 두 가지 디자인 시안
+## 디자인
 
-빌드할 때 product flavor로 고르며, 서로 다른 앱으로 설치돼 한 폰에 나란히 비교할 수 있어요.
-
-| flavor | 앱 이름 | 디자인 |
-|---|---|---|
-| `designA` | 할 일 A | 또렷한 카드형 (파란 헤더 + 흰 카드) |
-| `designB` | 할 일 B | 따뜻한 하루 노트 (코랄·노랑, 줄 목록) |
+또렷한 카드형 (파란 헤더 + 흰 카드) 하나로 정리했어요. 1.3.2까지 함께 만들던 시안 B(따뜻한 하루 노트)는 1.3.3에서 뺐어요. 앱 이름은 "할 일"이에요.
 
 ## 기술 스택
 
@@ -37,8 +33,7 @@
 ## 빌드
 
 ```
-./gradlew assembleDesignADebug   # app/build/outputs/apk/designA/debug/app-designA-debug.apk
-./gradlew assembleDesignBDebug   # app/build/outputs/apk/designB/debug/app-designB-debug.apk
+./gradlew assembleDebug   # app/build/outputs/apk/debug/app-debug.apk
 ```
 
 `local.properties` (저장소에는 올리지 않아요)에 SDK 경로와 함께 의견 보내기 받는 주소를 적어 두세요.
@@ -52,7 +47,7 @@ feedback.email=받을@메일.주소
 
 ## GitHub에서 빌드
 
-`main`에 올리면 GitHub Actions가 두 시안의 APK를 빌드해 [Releases](../../releases)의 `v버전` 릴리스에 APK 파일로 올려요 (`.github/workflows/build.yml`). 같은 버전으로 다시 빌드하면 그 릴리스의 APK가 새 파일로 바뀌어요.
+`main`에 올리면 GitHub Actions가 APK를 빌드해 [Releases](../../releases)의 `v버전` 릴리스에 APK 파일로 올려요 (`.github/workflows/build.yml`). 같은 버전으로 다시 빌드하면 그 릴리스의 APK가 새 파일로 바뀌어요.
 
 - 저장소 Secret `FEEDBACK_EMAIL`: 의견 보내기 받는 주소 (없으면 비워서 빌드)
 - 저장소 Secret `DEBUG_KEYSTORE_BASE64`: PC의 `debug.keystore`를 base64로 바꾼 값. 넣어 두면 GitHub에서 만든 APK도 PC에서 빌드한 앱 위에 그대로 업데이트돼요. 없으면 매번 다른 키로 서명돼서 기존 앱을 지워야 설치돼요.
@@ -64,7 +59,6 @@ app/src/main/java/com/example/todo/
 ├─ MainActivity.kt
 ├─ data/   할 일·카테고리·하위 할 일(Room), 설정, 알람, 사진 보관
 └─ ui/     공통 화면(달력, 옵션 시트, 시계, 의견 보내기 …)
-   ├─ a/   시안 A 홈·설정
-   ├─ b/   시안 B 홈·설정
-   └─ theme/ 색과 시안 구분
+   ├─ a/   홈·설정 화면
+   └─ theme/ 색
 ```

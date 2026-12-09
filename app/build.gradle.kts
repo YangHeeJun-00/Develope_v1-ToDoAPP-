@@ -31,26 +31,10 @@ android {
         applicationId = "com.example.todo"
         minSdk = 26          // java.time(LocalDate)을 그대로 쓰기 위해 26 이상
         targetSdk = 36
-        versionCode = 8
-        versionName = "1.3.2"
+        versionCode = 9
+        versionName = "1.3.3"
         buildConfigField("String", "FEEDBACK_EMAIL", "\"$feedbackEmail\"")
-    }
-
-    // 디자인 시안 2종: 서로 다른 앱으로 설치돼서 한 폰에 나란히 깔고 비교할 수 있어요.
-    // 시안 A는 기존 앱(com.example.todo)을 그대로 이어받아 데이터가 유지됩니다.
-    flavorDimensions += "design"
-    productFlavors {
-        create("designA") {
-            dimension = "design"
-            buildConfigField("String", "DESIGN", "\"A\"")
-            resValue("string", "app_name", "할 일 A")
-        }
-        create("designB") {
-            dimension = "design"
-            applicationIdSuffix = ".b"
-            buildConfigField("String", "DESIGN", "\"B\"")
-            resValue("string", "app_name", "할 일 B")
-        }
+        resValue("string", "app_name", "할 일")
     }
 
     buildTypes {
@@ -64,8 +48,8 @@ android {
     }
     buildFeatures {
         compose = true
-        buildConfig = true   // BuildConfig.DESIGN, VERSION_NAME 사용
-        resValues = true     // 시안별 앱 이름(resValue)
+        buildConfig = true   // BuildConfig.VERSION_NAME, FEEDBACK_EMAIL 사용
+        resValues = true     // 앱 이름(resValue)
     }
 }
 

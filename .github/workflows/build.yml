@@ -50,18 +50,17 @@ jobs:
       - name: SDK 라이선스 동의
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
-      - name: APK 빌드 (시안 A, B)
+      - name: APK 빌드
         run: |
           chmod +x gradlew
-          ./gradlew --no-daemon assembleDesignADebug assembleDesignBDebug
+          ./gradlew --no-daemon assembleDebug
 
       - name: 파일 이름에 버전 붙이기
         id: names
         run: |
           VERSION=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
           mkdir -p out
-          cp app/build/outputs/apk/designA/debug/app-designA-debug.apk "out/TodoApp-A-$VERSION.apk"
-          cp app/build/outputs/apk/designB/debug/app-designB-debug.apk "out/TodoApp-B-$VERSION.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "out/TodoApp-$VERSION.apk"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           ls -l out
 
@@ -74,7 +73,7 @@ jobs:
           TAG="v$VERSION"
           if ! gh release view "$TAG" > /dev/null 2>&1; then
             gh release create "$TAG" --target "$GITHUB_SHA" --title "TodoApp $VERSION" \
-              --notes "TodoApp-A-$VERSION.apk: 시안 A (할 일 A), TodoApp-B-$VERSION.apk: 시안 B (할 일 B). 폰에서 받아 설치하세요."
+              --notes "TodoApp-$VERSION.apk 를 폰에서 받아 설치하세요."
           fi
           gh release upload "$TAG" out/*.apk --clobber
           echo "::notice::https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG 에 APK를 올렸어요."

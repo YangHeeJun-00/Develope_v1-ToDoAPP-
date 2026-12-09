@@ -61,7 +61,7 @@ import com.example.todo.ui.TodoViewModel
 import com.example.todo.ui.theme.A
 import com.example.todo.ui.theme.CATEGORY_COLOR_COUNT
 
-/** 시안 A 설정: 흰 카드 안에 60dp 행들 */
+/** 설정: 흰 카드 안에 60dp 행들 */
 @Composable
 fun SettingsA(vm: TodoViewModel, modifier: Modifier = Modifier) {
     // 하위 화면: "category" 카테고리 관리, "feedback" 의견 보내기

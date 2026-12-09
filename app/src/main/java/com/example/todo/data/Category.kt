@@ -5,7 +5,7 @@ import androidx.room.PrimaryKey
 
 /**
  * 사용자가 직접 추가·삭제하는 카테고리.
- * colorIndex는 시안마다 정해 둔 7가지 색 중 몇 번째인지(0~6)입니다.
+ * colorIndex는 정해 둔 7가지 색 중 몇 번째인지(0~6)입니다.
  */
 @Entity(tableName = "categories")
 data class Category(
