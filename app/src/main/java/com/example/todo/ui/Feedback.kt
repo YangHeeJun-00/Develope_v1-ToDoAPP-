@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.todo.BuildConfig
 import com.example.todo.ui.theme.Look
 import java.time.LocalDate
+import com.example.todo.ui.theme.A
 
 /** 의견을 받을 메일 주소: local.properties의 feedback.email (없으면 빈 칸 → 메일 앱에서 직접 적어요) */
 val FEEDBACK_EMAIL: String = BuildConfig.FEEDBACK_EMAIL
@@ -124,7 +125,7 @@ fun FeedbackPage(vm: TodoViewModel, look: Look, background: Color, modifier: Mod
                     color = if (sel) Color.White else look.text,
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(if (sel) look.primary else Color.White)
+                        .background(if (sel) look.primary else A.Card)
                         .border(1.dp, if (sel) look.primary else look.divider, CircleShape)
                         .clickable { kind = k }
                         .padding(horizontal = 14.dp, vertical = 8.dp),
@@ -145,7 +146,7 @@ fun FeedbackPage(vm: TodoViewModel, look: Look, background: Color, modifier: Mod
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .background(Color.White)
+                .background(A.Card)
                 .border(1.dp, look.divider, RoundedCornerShape(16.dp))
                 .padding(16.dp),
         )

@@ -61,6 +61,9 @@ import com.example.todo.ui.TodoViewModel
 import com.example.todo.ui.theme.A
 import com.example.todo.ui.theme.CATEGORY_COLOR_COUNT
 
+/** 화면 모드 고르기: 0 시스템 설정 따르기, 1 밝게, 2 어둡게 */
+private val THEME_MODES = listOf("시스템 설정 따르기", "밝게", "어둡게")
+
 /** 설정: 흰 카드 안에 60dp 행들 */
 @Composable
 fun SettingsA(vm: TodoViewModel, modifier: Modifier = Modifier) {
@@ -96,6 +99,7 @@ private fun SettingsMainA(
     val sundayFirst by vm.settings.weekStartsSunday.collectAsStateWithLifecycle()
     val doneBottom by vm.settings.completedToBottom.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
+    val themeMode by vm.settings.themeMode.collectAsStateWithLifecycle()
 
     Column(
         modifier
@@ -150,6 +154,19 @@ private fun SettingsMainA(
                         .background(A.None.second)
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
+            }
+        }
+
+        SectionLabel("화면")
+        CardA {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)) {
+                Text("화면 모드", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = A.Text)
+                Spacer(Modifier.height(4.dp))
+                Column(Modifier.selectableGroup()) {
+                    THEME_MODES.forEachIndexed { mode, label ->
+                        RadioRow(label, themeMode == mode, A.Primary, A.Text) { vm.settings.setThemeMode(mode) }
+                    }
+                }
             }
         }
 
@@ -365,7 +382,7 @@ private fun CardA(content: @Composable ColumnScope.() -> Unit) {
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(Color.White),
+            .background(A.Card),
         content = content,
     )
 }

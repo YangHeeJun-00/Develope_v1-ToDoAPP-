@@ -34,14 +34,16 @@ import com.example.todo.ui.a.HomeA
 import com.example.todo.ui.a.SettingsA
 import com.example.todo.ui.theme.A
 import com.example.todo.ui.theme.CurrentLook
+import com.example.todo.ui.theme.ThemeState
 
 enum class Page(val label: String, val icon: ImageVector) {
     HOME("홈", AppIcons.Home),
     MAP("지도", AppIcons.Map),
+    STATS("통계", AppIcons.Stats),
     SETTINGS("설정", AppIcons.Settings),
 }
 
-/** 앱 뼈대: 하단 메뉴(홈 / 지도 / 설정)와 그 위의 화면 */
+/** 앱 뼈대: 하단 메뉴(홈 / 지도 / 통계 / 설정)와 그 위의 화면 */
 @Composable
 fun AppRoot() {
     var page by rememberSaveable { mutableStateOf(Page.HOME) }
@@ -50,10 +52,11 @@ fun AppRoot() {
     val sundayFirst by vm.settings.weekStartsSunday.collectAsStateWithLifecycle()
     val records = rememberRecordsUi()
 
-    // 상태 표시줄 글자색: 홈은 파란 헤더 위라 흰 글자, 나머지는 검은 글자
+    // 상태 표시줄 글자색: 홈(파란 헤더)과 다크 모드는 흰 글자, 나머지는 검은 글자
     val activity = LocalActivity.current as? ComponentActivity
-    val lightStatusIcons = page == Page.HOME
-    DisposableEffect(lightStatusIcons) {
+    val dark = ThemeState.dark
+    val lightStatusIcons = page == Page.HOME || dark
+    DisposableEffect(lightStatusIcons, dark) {
         val transparent = android.graphics.Color.TRANSPARENT
         activity?.enableEdgeToEdge(
             statusBarStyle = if (lightStatusIcons) {
@@ -61,12 +64,16 @@ fun AppRoot() {
             } else {
                 SystemBarStyle.light(transparent, transparent)
             },
-            navigationBarStyle = SystemBarStyle.light(transparent, transparent),
+            navigationBarStyle = if (dark) {
+                SystemBarStyle.dark(transparent)
+            } else {
+                SystemBarStyle.light(transparent, transparent)
+            },
         )
         onDispose { }
     }
 
-    // 지도·설정 화면에서 뒤로 가기 → 홈
+    // 지도·통계·설정 화면에서 뒤로 가기 → 홈
     BackHandler(enabled = page != Page.HOME) { page = Page.HOME }
 
     ProvideTrips(trips) {
@@ -81,6 +88,11 @@ fun AppRoot() {
             when (page) {
                 Page.HOME -> HomeA(vm, records, m)
                 Page.MAP -> MapScreen(vm, records, m)
+                Page.STATS -> StatsScreen(vm, m) { date ->
+                    // 막대를 누르면 그날 할 일로
+                    vm.selectDate(date)
+                    page = Page.HOME
+                }
                 Page.SETTINGS -> SettingsA(vm, m)
             }
         }
@@ -96,7 +108,7 @@ private fun BottomBar(current: Page, onSelect: (Page) -> Unit) {
     val divider = A.Divider
     Column {
         HorizontalDivider(color = divider)
-        NavigationBar(containerColor = Color.White, tonalElevation = 0.dp) {
+        NavigationBar(containerColor = A.Card, tonalElevation = 0.dp) {
             Page.entries.forEach { p ->
                 NavigationBarItem(
                     selected = p == current,

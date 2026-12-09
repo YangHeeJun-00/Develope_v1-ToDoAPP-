@@ -17,6 +17,12 @@ object AppIcons {
             "M15,19l-6,-2.11V5l6,2.11V19z",
     )
 
+    /** 막대 그래프 (Material "bar_chart" 모양) */
+    val Stats: ImageVector = icon(
+        "Stats",
+        "M5,9.2h3V19H5V9.2z M10.6,5h2.8v14h-2.8V5z M16.2,13H19v6h-2.8V13z",
+    )
+
     val Settings: ImageVector = icon(
         "Settings",
         "M19.14,12.94c0.04,-0.3 0.06,-0.61 0.06,-0.94c0,-0.32 -0.02,-0.64 -0.07,-0.94l2.03,-1.58" +

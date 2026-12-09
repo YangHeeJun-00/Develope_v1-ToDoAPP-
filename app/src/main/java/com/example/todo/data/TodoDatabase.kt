@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [Todo::class, Category::class, Subtask::class, Trip::class, Diary::class, RegionMark::class],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 abstract class TodoDatabase : RoomDatabase() {
@@ -111,6 +111,14 @@ abstract class TodoDatabase : RoomDatabase() {
             }
         }
 
+        /** 1.3.x → 1.4.0: 할 일 순서 칸. 예전 순서(중요 표시 먼저, 그다음 추가한 순서)를 그대로 옮겨 담아요. */
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE todos ADD COLUMN position INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE todos SET position = createdAt - CASE WHEN starred THEN 1000000000000000 ELSE 0 END")
+            }
+        }
+
         /** 처음 설치할 때도 기본 카테고리를 넣어 둡니다. */
         private val seedOnCreate = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
@@ -125,7 +133,7 @@ abstract class TodoDatabase : RoomDatabase() {
                     context.applicationContext,
                     TodoDatabase::class.java,
                     "todo.db",
-                ).addMigrations(MIGRATION_1_3, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+                ).addMigrations(MIGRATION_1_3, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
                     .addCallback(seedOnCreate)
                     .build().also { instance = it }
             }

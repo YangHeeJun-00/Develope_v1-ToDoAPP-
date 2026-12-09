@@ -42,6 +42,7 @@ import com.example.todo.data.Photos
 import com.example.todo.data.Subtask
 import com.example.todo.data.Todo
 import com.example.todo.data.alarmText
+import com.example.todo.ui.theme.dk
 
 /** 옵션 아이콘 색 */
 object OptColors {
@@ -142,7 +143,7 @@ fun PhotoBlock(name: String, modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .height(168.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xFFE9EAEE))
+            .background(dk(Color(0xFFE9EAEE), Color(0xFF2F3346)))
             .clickable { open = true },
     ) {
         if (bmp != null) {
@@ -177,7 +178,7 @@ fun PhotoThumb(name: String, size: Dp) {
         Modifier
             .size(size)
             .clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFFE9EAEE)),
+            .background(dk(Color(0xFFE9EAEE), Color(0xFF2F3346))),
     ) {
         if (bmp != null) {
             Image(bmp.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())

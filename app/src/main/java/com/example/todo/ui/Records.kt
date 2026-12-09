@@ -74,18 +74,26 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
+import com.example.todo.ui.theme.A
+import com.example.todo.ui.theme.dk
+import com.example.todo.ui.theme.brightFg
+import com.example.todo.ui.theme.softBg
 
 // ───────────────────────── 여행 공통 ─────────────────────────
 
 /** 여행 색 4가지: (진한 색, 연한 배경) */
-val TripColors = listOf(
+private val TripColorsLight = listOf(
     Color(0xFF0B7285) to Color(0xFFD3F0F4),
     Color(0xFFE8590C) to Color(0xFFFFE8D6),
     Color(0xFF7048E8) to Color(0xFFE9E3FF),
     Color(0xFF2F9E44) to Color(0xFFDDF5E2),
 )
 
-fun Trip.colors(): Pair<Color, Color> = TripColors[colorIndex.mod(TripColors.size)]
+/** 여행 색 4가지: (진한 글자색, 연한 배경색). 다크 모드에서는 글자는 밝게, 배경은 어둡게 */
+val TripColors: List<Pair<Color, Color>>
+    get() = TripColorsLight.map { (fg, bg) -> brightFg(fg) to softBg(fg, bg) }
+
+fun Trip.colors(): Pair<Color, Color> = TripColors[colorIndex.mod(TripColorsLight.size)]
 
 /** 화면 어디서나 여행 목록을 읽을 수 있게 (할 일 카드의 여행 표시용) */
 val LocalTrips = compositionLocalOf { emptyList<Trip>() }
@@ -235,7 +243,7 @@ fun PlaceChip(text: String, onRemove: (() -> Unit)? = null) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFFE7F1FC))
+            .background(dk(Color(0xFFE7F1FC), Color(0xFF1E2D44)))
             .padding(start = 8.dp, end = if (onRemove != null) 2.dp else 9.dp, top = 4.dp, bottom = 4.dp),
     ) {
         Text("📍", fontSize = 11.sp)
@@ -502,7 +510,7 @@ fun DiarySheet(vm: TodoViewModel, date: LocalDate, startEmoji: String?, startPic
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color.White,
+        containerColor = A.Card,
         shape = RoundedCornerShape(topStart = look.sheetCorner.dp, topEnd = look.sheetCorner.dp),
     ) {
         Column(
@@ -602,7 +610,7 @@ fun DiarySheet(vm: TodoViewModel, date: LocalDate, startEmoji: String?, startPic
                     modifier = Modifier
                         .height(42.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFFE7F1FC))
+                        .background(dk(Color(0xFFE7F1FC), Color(0xFF1E2D44)))
                         .clickable(enabled = !finding) {
                             if (Places.hasPermission(context)) {
                                 findHere()
@@ -717,7 +725,7 @@ fun TripNewSheet(vm: TodoViewModel, look: Look, sundayFirst: Boolean, onCreated:
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color.White,
+        containerColor = A.Card,
         shape = RoundedCornerShape(topStart = look.sheetCorner.dp, topEnd = look.sheetCorner.dp),
     ) {
         Column(
@@ -879,7 +887,7 @@ fun TripOverview(vm: TodoViewModel, trip: Trip, look: Look, onOpenDiary: (LocalD
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(Color.White)
+                    .background(A.Card)
                     .padding(horizontal = 8.dp, vertical = 6.dp),
             ) {
                 Box(
@@ -912,7 +920,7 @@ fun TripOverview(vm: TodoViewModel, trip: Trip, look: Look, onOpenDiary: (LocalD
                         color = fg,
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(Color.White.copy(alpha = 0.9f))
+                            .background(A.Card.copy(alpha = 0.9f))
                             .padding(horizontal = 8.dp, vertical = 3.dp),
                     )
                     Spacer(Modifier.height(10.dp))
@@ -931,7 +939,7 @@ fun TripOverview(vm: TodoViewModel, trip: Trip, look: Look, onOpenDiary: (LocalD
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
-                            .background(Color.White)
+                            .background(A.Card)
                             .padding(16.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1019,7 +1027,7 @@ fun TripOverview(vm: TodoViewModel, trip: Trip, look: Look, onOpenDiary: (LocalD
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(18.dp))
-                            .background(Color.White)
+                            .background(A.Card)
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
@@ -1095,7 +1103,7 @@ fun TripOverview(vm: TodoViewModel, trip: Trip, look: Look, onOpenDiary: (LocalD
                     }) { Text("지우기", color = DangerRed) }
                 },
                 dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("취소", color = Color.Gray) } },
-                containerColor = Color.White,
+                containerColor = A.Card,
             )
         }
     }
@@ -1106,7 +1114,7 @@ private fun StatBox(label: String, value: String, look: Look, modifier: Modifier
     Column(
         modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(Color.White)
+            .background(A.Card)
             .padding(horizontal = 10.dp, vertical = 10.dp),
     ) {
         Text(label, fontSize = 12.sp, color = look.sub)

@@ -28,6 +28,8 @@ data class Todo(
     val photoAt: Long? = null,
     /** 여행 준비할 일이면 그 여행 id (여행 모아보기의 '준비할 일'에 보여요) */
     val tripId: Long? = null,
+    /** 목록 순서 (작을수록 위). 새로 만든 할 일은 지금 시각이라 맨 아래, 꾹 눌러 옮기면 다시 매겨요. */
+    @ColumnInfo(defaultValue = "0") val position: Long = System.currentTimeMillis(),
 )
 
 /** 메모에서 빈 줄을 뺀 각 줄 */

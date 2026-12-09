@@ -59,6 +59,8 @@ import com.example.todo.ui.theme.DangerRed
 import com.example.todo.ui.theme.Look
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import com.example.todo.ui.theme.A
+import com.example.todo.ui.theme.dk
 
 private enum class OptPage { MAIN, ALARM, PHOTO, SUBS, MOVE, CATEGORY, MEMO }
 
@@ -90,7 +92,7 @@ fun TodoOptionsSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color.White,
+        containerColor = A.Card,
         shape = RoundedCornerShape(topStart = look.sheetCorner.dp, topEnd = look.sheetCorner.dp),
     ) {
         Column(
@@ -260,14 +262,14 @@ private fun MainPage(
         BottomButton(
             "수정하기", IconPaths.EDIT,
             fg = look.primary,
-            bg = Color(0xFFEAEEFD),
+            bg = A.LightBlue,
             border = null, look = look,
             modifier = Modifier.weight(1f),
         ) { onEdit() }
         BottomButton(
             "삭제하기", IconPaths.TRASH,
             fg = DangerRed,
-            bg = Color(0xFFFDEDF2),
+            bg = dk(Color(0xFFFDEDF2), Color(0xFF3B1F2B)),
             border = null, look = look,
             modifier = Modifier.weight(1f),
         ) {
@@ -512,7 +514,7 @@ private fun CategoryPage(categories: List<Category>, current: Long?, look: Look,
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(if (sel) color else Color.White)
+                    .background(if (sel) color else A.Card)
                     .border(1.5.dp, color, CircleShape)
                     .clickable { onPick(if (sel) null else c.id) }
                     .padding(horizontal = 14.dp, vertical = 9.dp),

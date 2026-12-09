@@ -40,9 +40,9 @@ fun monthGridStart(month: YearMonth, sundayFirst: Boolean): LocalDate = weekStar
 
 const val GRID_CELLS = 42
 
-/** 목록 정렬: [완료한 일 아래로(설정 시)] → 중요 표시 위 → 추가한 순서 */
-private val doneBottomOrder = compareBy<Todo>({ it.isDone }, { !it.starred }, { it.createdAt })
-private val addedOrder = compareBy<Todo>({ !it.starred }, { it.createdAt })
+/** 목록 정렬: [완료한 일 아래로(설정 시)] → 순서(position: 꾹 눌러 옮긴 순서, 처음엔 추가한 순서) */
+private val doneBottomOrder = compareBy<Todo>({ it.isDone }, { it.position }, { it.id })
+private val addedOrder = compareBy<Todo>({ it.position }, { it.id })
 
 /** 여행 준비할 일이 들어가는 카테고리 이름 */
 const val TRIP_CATEGORY = "여행"
@@ -253,7 +253,27 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun toggleDone(todo: Todo) = save(todo.copy(isDone = !todo.isDone))
 
-    fun toggleStar(todo: Todo) = save(todo.copy(starred = !todo.starred))
+    /** 중요 표시하면 그날 맨 위로 올라가요 (그 뒤로는 꾹 눌러 옮길 수 있어요). */
+    fun toggleStar(todo: Todo) {
+        if (todo.starred) {
+            save(todo.copy(starred = false))
+            return
+        }
+        viewModelScope.launch {
+            val top = dao.minPosition(todo.date) ?: 0L
+            val starred = todo.copy(starred = true, position = minOf(todo.position, top - 1))
+            dao.update(starred)
+            Alarms.schedule(app, starred)
+        }
+    }
+
+    /** 꾹 눌러 옮기기: 보이는 순서(orderedIds)대로 순서를 다시 매기고, 옮긴 할 일은 놓은 카테고리로 */
+    fun reorder(orderedIds: List<Long>, movedId: Long, categoryId: Long?) {
+        viewModelScope.launch { dao.reorder(orderedIds, movedId, categoryId) }
+    }
+
+    /** 통계: 기간 안의 모든 할 일 */
+    fun todosIn(from: LocalDate, to: LocalDate): Flow<List<Todo>> = dao.getTodosBetween(from.toEpochDay(), to.toEpochDay())
 
     fun setMemo(todo: Todo, memo: String) = save(todo.copy(memo = memo.trim()))
 
@@ -263,7 +283,7 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
     fun setAlarm(todo: Todo, minute: Int?) = save(todo.copy(alarmMinute = minute))
 
     /** 다른 날로 옮기기 (내일로 미루기 포함) */
-    fun moveTo(todo: Todo, date: LocalDate) = save(todo.copy(date = date.toEpochDay()))
+    fun moveTo(todo: Todo, date: LocalDate) = save(todo.copy(date = date.toEpochDay(), position = System.currentTimeMillis()))
 
     /** 내일도 하기: 내일에 같은 할 일을 하나 더 (완료·사진은 빼고, 하위 할 일은 체크를 풀고) */
     fun copyTo(todo: Todo, date: LocalDate) {
@@ -273,6 +293,7 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
                 date = date.toEpochDay(),
                 isDone = false,
                 createdAt = System.currentTimeMillis(),
+                position = System.currentTimeMillis(),
                 photo = null,
                 photoAt = null,
             )

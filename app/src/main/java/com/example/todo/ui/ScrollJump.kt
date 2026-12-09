@@ -31,6 +31,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import com.example.todo.ui.theme.A
 
 /** 동그라미 두 개를 위아래로 붙인 모양 (그림자와 바탕을 한 번에 두르려고) */
 private val TwoCircles = GenericShape { size, _ ->
@@ -64,7 +65,7 @@ fun ScrollJumpButtons(
         Column(
             Modifier
                 .shadow(8.dp, TwoCircles, ambientColor = tint.copy(alpha = 0.35f), spotColor = tint.copy(alpha = 0.35f))
-                .background(Color.White, TwoCircles),
+                .background(A.Card, TwoCircles),
         ) {
             JumpCircle(IconPaths.TO_TOP, "맨 위로", canUp, tint, border) {
                 scope.launch { listState.animateScrollToItem(0) }

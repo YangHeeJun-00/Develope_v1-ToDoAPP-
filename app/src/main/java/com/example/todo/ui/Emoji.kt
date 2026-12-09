@@ -35,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.todo.ui.theme.Look
+import com.example.todo.ui.theme.A
 
 /** 이모지 고르기 분류 (안드로이드 기본 이모지 글꼴로 보여요) */
 class EmojiCategory(val icon: String, val name: String, val list: List<String>)
@@ -100,7 +101,7 @@ fun EmojiPicker(selected: String?, recent: List<String>, look: Look, onPick: (St
                     modifier = Modifier
                         .size(40.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (i == tab) Color.White else Color.Transparent)
+                        .background(if (i == tab) A.Card else Color.Transparent)
                         .clickable { tab = i }
                         .semantics { contentDescription = name },
                 ) {
@@ -164,7 +165,7 @@ fun EmojiPicker(selected: String?, recent: List<String>, look: Look, onPick: (St
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(Color.White)
+                    .background(A.Card)
                     .padding(horizontal = 12.dp, vertical = 9.dp),
             )
         }

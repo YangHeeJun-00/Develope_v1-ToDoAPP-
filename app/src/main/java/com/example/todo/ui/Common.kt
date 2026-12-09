@@ -40,9 +40,14 @@ import com.example.todo.data.Todo
 import java.time.LocalDate
 import java.time.format.TextStyle as DateTextStyle
 import java.util.Locale
+import com.example.todo.ui.theme.A
+import com.example.todo.ui.theme.dk
 
 /** 업데이트 내역 (새 버전을 낼 때 맨 위에 추가) */
 val ReleaseNotes = listOf(
+    "1.4.0" to "아래 메뉴에 통계가 생겼어요. 주·월마다 달성률, 날마다 끝낸 일, 카테고리별 달성률, 연속 달성 기록을 보여 줘요.\n" +
+        "할 일을 꾹 누르면 끌어서 순서를 바꾸거나 다른 카테고리로 옮길 수 있어요.\n" +
+        "설정 > 화면 모드에서 다크 모드를 고를 수 있어요 (시스템 설정 따르기 / 밝게 / 어둡게).",
     "1.3.3" to "디자인을 하나(또렷한 카드형)로 정리했어요. 앱 이름이 '할 일'로 바뀌어요.",
     "1.3.2" to "홈 화면 오른쪽에 맨 위로·맨 아래로 가는 동그란 버튼 두 개가 생겼어요.",
     "1.3.1" to "달력에서 날짜를 누르면 그날 할 일 부분까지 자동으로 내려가요.",
@@ -126,7 +131,7 @@ fun RadioRow(label: String, selected: Boolean, accent: Color, textColor: Color, 
         RadioButton(
             selected = selected,
             onClick = null,
-            colors = RadioButtonDefaults.colors(selectedColor = accent, unselectedColor = Color(0xFFB0B3BF)),
+            colors = RadioButtonDefaults.colors(selectedColor = accent, unselectedColor = dk(Color(0xFFB0B3BF), Color(0xFF6F7487))),
         )
         Spacer(Modifier.width(10.dp))
         Text(label, fontSize = 15.sp, color = textColor)
@@ -197,6 +202,6 @@ fun DeleteCategoryDialog(
         text = { Text("이 카테고리의 할 일 ${count}개는 '$UNCATEGORIZED'으로 바뀌어요.") },
         confirmButton = { TextButton(onClick = onConfirm) { Text("지우기", color = accent) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("취소", color = Color.Gray) } },
-        containerColor = Color.White,
+        containerColor = A.Card,
     )
 }

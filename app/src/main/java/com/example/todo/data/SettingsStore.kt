@@ -72,6 +72,15 @@ class SettingsStore private constructor(context: Context) {
         prefs.edit().putString(KEY_MAP_COLORS, list.joinToString(",") { (it.toLong() and 0xFFFFFFFFL).toString() }).apply()
     }
 
+    /** 화면 모드: 0 시스템 설정 따르기, 1 밝게, 2 어둡게 */
+    private val _themeMode = MutableStateFlow(prefs.getInt(KEY_THEME, 0))
+    val themeMode: StateFlow<Int> = _themeMode.asStateFlow()
+
+    fun setThemeMode(mode: Int) {
+        _themeMode.value = mode
+        prefs.edit().putInt(KEY_THEME, mode).apply()
+    }
+
     fun setCompletedToBottom(value: Boolean) {
         _completedToBottom.value = value
         prefs.edit().putBoolean(KEY_DONE_BOTTOM, value).apply()
@@ -96,6 +105,7 @@ class SettingsStore private constructor(context: Context) {
         private const val KEY_FEEDBACK = "sentFeedback"
         private const val KEY_RECENT_EMOJI = "recentEmojis"
         private const val KEY_MAP_COLORS = "mapColors"
+        private const val KEY_THEME = "themeMode"
 
         @Volatile private var instance: SettingsStore? = null
 

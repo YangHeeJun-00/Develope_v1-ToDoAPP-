@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.todo.ui.theme.Look
 import kotlinx.coroutines.launch
+import com.example.todo.ui.theme.A
 
 const val NAME_HINT = "이름을 적어 주세요"
 const val INTRO_HINT = "한 줄 소개를 적어 주세요"
@@ -75,7 +76,7 @@ fun ProfileSheet(vm: TodoViewModel, look: Look, onDismiss: () -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color.White,
+        containerColor = A.Card,
         shape = RoundedCornerShape(topStart = look.sheetCorner.dp, topEnd = look.sheetCorner.dp),
     ) {
         Column(

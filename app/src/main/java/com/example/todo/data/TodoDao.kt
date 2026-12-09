@@ -62,6 +62,23 @@ interface TodoDao {
     @Query("DELETE FROM subtasks WHERE todoId = :todoId")
     suspend fun deleteSubtasksOf(todoId: Long)
 
+    /** 그날 가장 위 순서 (중요 표시하면 그보다 위로) */
+    @Query("SELECT MIN(position) FROM todos WHERE date = :date")
+    suspend fun minPosition(date: Long): Long?
+
+    @Query("UPDATE todos SET position = :position WHERE id = :id")
+    suspend fun setPosition(id: Long, position: Long)
+
+    @Query("UPDATE todos SET categoryId = :categoryId WHERE id = :id")
+    suspend fun setCategoryOf(id: Long, categoryId: Long?)
+
+    /** 꾹 눌러 옮긴 뒤: 보이는 순서대로 0, 1, 2 … 를 매기고, 옮긴 할 일의 카테고리를 바꿔요. */
+    @Transaction
+    suspend fun reorder(orderedIds: List<Long>, movedId: Long, categoryId: Long?) {
+        setCategoryOf(movedId, categoryId)
+        orderedIds.forEachIndexed { i, id -> setPosition(id, i.toLong()) }
+    }
+
     /** 할 일을 지우면 하위 할 일도 같이 지웁니다. */
     @Transaction
     suspend fun deleteTodoWithSubtasks(todo: Todo) {

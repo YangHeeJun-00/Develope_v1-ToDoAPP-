@@ -118,6 +118,7 @@ import java.time.ZoneId
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+import com.example.todo.ui.theme.dk
 
 // ───────────────────────── 지도 색 ─────────────────────────
 
@@ -132,20 +133,23 @@ private class MapLook(
     val soft: Color,
     val dashed: Color,
     val field: Color,
+    /** 아직 안 칠한 땅 */
+    val land: Color,
     /** 처음 쓰는 색 6가지 (최근 쓴 색이 없을 때) */
     val palette: List<Int>,
 )
 
-private val MapA = MapLook(
-    sea = Color(0xFFE3EAF8),
-    regionLine = Color(0xFFD3D9EA),
-    provinceLine = Color(0xFF8C94B0),
+private val MapA: MapLook get() = MapLook(
+    sea = dk(Color(0xFFE3EAF8), Color(0xFF182036)),
+    regionLine = dk(Color(0xFFD3D9EA), Color(0xFF2C3350)),
+    provinceLine = dk(Color(0xFF8C94B0), Color(0xFF6B7394)),
     ink = A.Text,
     muted = A.Sub,
-    line = Color(0xFFD5D9E8),
+    line = dk(Color(0xFFD5D9E8), Color(0xFF2F3346)),
     soft = A.LightBlue,
-    dashed = Color(0xFFAEB8E6),
+    dashed = dk(Color(0xFFAEB8E6), Color(0xFF4A5794)),
     field = A.Bg,
+    land = dk(Color.White, Color(0xFF2B3045)),
     palette = listOf(0xFF4C6EF5, 0xFF12B886, 0xFFFAB005, 0xFFFD7E14, 0xFFE64980, 0xFF7950F2).map { it.toInt() },
 )
 
@@ -377,7 +381,7 @@ fun MapScreen(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifi
                     m.regions.forEachIndexed { i, r ->
                         val mark = marks[r.id]
                         val photo = mark?.coverPhoto()?.let { bitmaps[it] }
-                        fillRegion(p.regions[i], r.box, if (mark != null) Color(mark.color) else Color.White, photo)
+                        fillRegion(p.regions[i], r.box, if (mark != null) Color(mark.color) else ml.land, photo)
                     }
                     drawPath(p.borders, ml.regionLine, style = Stroke(0.8.dp.toPx() / s, join = StrokeJoin.Round))
                     drawPath(p.provinces, ml.provinceLine, style = Stroke(1.3.dp.toPx() / s, join = StrokeJoin.Round))
@@ -427,7 +431,7 @@ fun MapScreen(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifi
                     .align(Alignment.BottomStart)
                     .padding(8.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(Color.White.copy(alpha = 0.75f))
+                    .background(A.Card.copy(alpha = 0.75f))
                     .padding(horizontal = 6.dp, vertical = 2.dp),
             )
             Column(
@@ -473,7 +477,7 @@ fun MapScreen(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifi
                 .heightIn(max = 220.dp)
                 .shadow(3.dp, cardShape, ambientColor = Color(0x402B4ACB), spotColor = Color(0x402B4ACB))
                 .clip(cardShape)
-                .background(Color.White)
+                .background(A.Card)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
         ) {
@@ -556,7 +560,7 @@ private fun ZoomButton(text: String, label: String, enabled: Boolean, ml: MapLoo
             .size(40.dp)
             .shadow(3.dp, RoundedCornerShape(12.dp))
             .clip(RoundedCornerShape(12.dp))
-            .background(Color.White)
+            .background(A.Card)
             .clickable(enabled = enabled, onClick = onClick)
             .semantics { contentDescription = label },
     ) {
@@ -564,7 +568,7 @@ private fun ZoomButton(text: String, label: String, enabled: Boolean, ml: MapLoo
             text,
             fontSize = if (small) 12.sp else 22.sp,
             fontWeight = if (small) FontWeight.ExtraBold else FontWeight.Bold,
-            color = if (enabled) ml.ink else Color(0xFFC5C9D6),
+            color = if (enabled) ml.ink else dk(Color(0xFFC5C9D6), Color(0xFF4A4F63)),
         )
     }
 }
@@ -585,7 +589,7 @@ private fun MapChip(
         modifier = Modifier
             .height(36.dp)
             .clip(RoundedCornerShape(18.dp))
-            .background(Color.White)
+            .background(A.Card)
             .then(
                 if (dashed) {
                     Modifier.dashedBorder(ml.dashed, 18.dp.value)
@@ -598,7 +602,7 @@ private fun MapChip(
     ) {
         if (dotPhoto != null) {
             val bmp = rememberPhoto(dotPhoto, 80)
-            Box(Modifier.size(12.dp).clip(CircleShape).background(Color(0xFFEEF0F4))) {
+            Box(Modifier.size(12.dp).clip(CircleShape).background(dk(Color(0xFFEEF0F4), Color(0xFF2A2E3E)))) {
                 if (bmp != null) Image(bmp.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
             Spacer(Modifier.width(6.dp))
@@ -701,7 +705,7 @@ private fun RegionSheet(
     ModalBottomSheet(
         onDismissRequest = { close() },
         sheetState = sheetState,
-        containerColor = Color.White,
+        containerColor = A.Card,
         shape = RoundedCornerShape(topStart = look.sheetCorner.dp, topEnd = look.sheetCorner.dp),
     ) {
         Column(
@@ -775,7 +779,7 @@ private fun RegionSheet(
                             .size(28.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .background(Color(color))
-                            .border(1.dp, Color(0x1F000000), RoundedCornerShape(8.dp)),
+                            .border(1.dp, dk(Color(0x1F000000), Color(0x2EFFFFFF)), RoundedCornerShape(8.dp)),
                     )
                     Spacer(Modifier.width(10.dp))
                     Text(hex(color), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ml.ink)
@@ -814,7 +818,7 @@ private fun RegionSheet(
                                 .border(1.dp, ml.line, CircleShape)
                                 .padding(1.dp)
                                 .clip(CircleShape)
-                                .background(if (on) ml.ink else Color.White)
+                                .background(if (on) ml.ink else A.Card)
                                 .padding(3.dp)
                                 .clip(CircleShape)
                                 .background(Color(c)),
@@ -852,7 +856,7 @@ private fun RegionSheet(
                                 Modifier
                                     .fillMaxSize()
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(Color(0xFFEEF0F4))
+                                    .background(dk(Color(0xFFEEF0F4), Color(0xFF2A2E3E)))
                                     .clickable {
                                         cover = i
                                         photoMode = true
@@ -885,7 +889,7 @@ private fun RegionSheet(
                                     .offset(x = 6.dp, y = (-6).dp)
                                     .size(24.dp)
                                     .clip(CircleShape)
-                                    .background(Color.White)
+                                    .background(A.Card)
                                     .padding(2.dp)
                                     .clip(CircleShape)
                                     .background(ml.ink)
@@ -1028,7 +1032,7 @@ private fun ModePill(text: String, on: Boolean, ml: MapLook, look: Look, onClick
         modifier = Modifier
             .height(32.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(if (on) look.primary else Color.White)
+            .background(if (on) look.primary else A.Card)
             .then(if (on) Modifier else Modifier.border(1.dp, ml.line, RoundedCornerShape(16.dp)))
             .clickable(onClick = onClick)
             .semantics {
@@ -1066,7 +1070,7 @@ private fun ChannelRow(
                 .height(26.dp)
                 .clip(RoundedCornerShape(13.dp))
                 .background(Brush.horizontalGradient(listOf(from, to)))
-                .border(1.dp, Color(0x14000000), RoundedCornerShape(13.dp))
+                .border(1.dp, dk(Color(0x14000000), Color(0x24FFFFFF)), RoundedCornerShape(13.dp))
                 .pointerInput(Unit) {
                     val thumb = 24.dp.toPx()
                     fun at(x: Float) = (((x - thumb / 2) / (size.width - thumb)) * 255f).roundToInt().coerceIn(0, 255)

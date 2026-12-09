@@ -94,6 +94,11 @@ import com.example.todo.ui.theme.LookA
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import com.example.todo.ui.theme.dk
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.zIndex
+import com.example.todo.ui.TodoGroup
 
 /** 홈: 파란 헤더(날짜·프로필·소개·진행 링) → 흰 달력 카드 → "할 일 N" → 카드 목록 → + 버튼. 전체가 한 번에 스크롤돼요. */
 @Composable
@@ -133,12 +138,29 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
         sheetOpen = true
     }
 
+    // 꾹 눌러 옮기기: 끄는 동안에는 drag.order 순서로 묶음을 다시 짜서 보여 줘요
+    val drag = rememberTodoDrag(listState)
+    val shownGroups = drag.order?.let { regroup(groups, it, visible) } ?: groups
+    val flatOrder = shownGroups.flatMap { g -> listOf<Any>(g.key) + g.todos.map { it.id } }
+    val currentOrder by rememberUpdatedState(flatOrder)
+    drag.onDrop = { order, movedId ->
+        dropResult(order, movedId, groups)?.let { (ids, catId) -> vm.reorder(ids, movedId, catId) }
+    }
+    // 저장된 목록이 오거나 날짜를 바꾸면 DB 순서로
+    LaunchedEffect(visible) { drag.clearPending() }
+
     Box(modifier.fillMaxSize().background(A.Bg)) {
         Column(Modifier.fillMaxSize()) {
             // 상태 표시줄 자리 (스크롤해도 파랗게 유지)
-            Box(Modifier.fillMaxWidth().background(A.Primary).statusBarsPadding())
+            Box(Modifier.fillMaxWidth().background(A.Header).statusBarsPadding())
             // 아래 여백: + 버튼과 맨 위로/맨 아래로 버튼 아래까지 끝 항목을 올려 볼 수 있게
-            LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(bottom = 188.dp)) {
+            LazyColumn(
+                Modifier
+                    .weight(1f)
+                    .todoDragContainer(drag) { currentOrder },
+                state = listState,
+                contentPadding = PaddingValues(bottom = 188.dp),
+            ) {
                 item(key = "header") {
                     HeaderA(today, dayTodos, name, intro, onProfile = { profileOpen = true })
                 }
@@ -149,7 +171,7 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                             .padding(horizontal = 12.dp)
                             .shadow(6.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x402B4ACB), spotColor = Color(0x402B4ACB))
                             .clip(RoundedCornerShape(22.dp))
-                            .background(Color.White)
+                            .background(A.Card)
                             .padding(horizontal = 8.dp, vertical = 12.dp),
                     ) {
                         HomeMonthCalendar(
@@ -207,19 +229,19 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
                                 .clip(CircleShape)
-                                .background(Color.White)
+                                .background(A.Card)
                                 .border(1.dp, A.Border, CircleShape)
                                 .clickable { vm.selectDate(today) }
                                 .padding(horizontal = 14.dp, vertical = 6.dp),
                         )
                     }
                 }
-                if (groups.isEmpty()) {
+                if (shownGroups.isEmpty()) {
                     item(key = "empty") { EmptyA(Modifier.fillMaxWidth().padding(top = 24.dp)) }
                 }
-                groups.forEachIndexed { gi, g ->
+                shownGroups.forEachIndexed { gi, g ->
                     val (fg, bg) = A.cat(g.category?.colorIndex)
-                    item(key = "h-${g.category?.id ?: "none"}") {
+                    item(key = g.key) {
                         GroupHeaderA(
                             name = g.category?.name ?: UNCATEGORIZED,
                             count = g.countText,
@@ -232,8 +254,10 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                         )
                     }
                     items(g.todos, key = { it.id }) { todo ->
+                        val lifted = drag.isLifted(todo.id)
                         TodoCardA(
                             todo = todo,
+                            lifted = lifted,
                             subs = subtasks[todo.id].orEmpty(),
                             color = fg,
                             onToggle = { vm.toggleDone(todo) },
@@ -248,7 +272,16 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                             },
                             onDelete = { vm.deleteTodo(todo) },
                             modifier = Modifier
-                                .animateItem()
+                                .then(
+                                    if (lifted) {
+                                        // 끄는 카드: 다른 카드 위에, 손가락을 따라
+                                        Modifier
+                                            .zIndex(1f)
+                                            .graphicsLayer { translationY = drag.offsetOf(todo.id) }
+                                    } else {
+                                        Modifier.animateItem()
+                                    },
+                                )
                                 .padding(start = 16.dp, end = 16.dp, top = 8.dp),
                         )
                     }
@@ -268,7 +301,7 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                             .padding(start = 16.dp, end = 16.dp, top = 20.dp)
                             .shadow(3.dp, RoundedCornerShape(20.dp), ambientColor = Color(0x402B4ACB), spotColor = Color(0x402B4ACB))
                             .clip(RoundedCornerShape(20.dp))
-                            .background(Color.White)
+                            .background(A.Card)
                             .padding(16.dp),
                     )
                 }
@@ -368,7 +401,7 @@ private fun HeaderA(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
-            .background(A.Primary)
+            .background(A.Header)
             .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 40.dp),
     ) {
         Column(Modifier.weight(1f)) {
@@ -424,6 +457,7 @@ private fun HeaderA(
 @Composable
 private fun TodoCardA(
     todo: Todo,
+    lifted: Boolean,
     subs: List<Subtask>,
     color: Color,
     onToggle: () -> Unit,
@@ -438,10 +472,15 @@ private fun TodoCardA(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .alpha(if (todo.isDone) 0.6f else 1f)
-            .shadow(3.dp, shape, ambientColor = Color(0x402B4ACB), spotColor = Color(0x402B4ACB))
+            .graphicsLayer {
+                val s = if (lifted) 1.03f else 1f
+                scaleX = s
+                scaleY = s
+            }
+            .alpha(if (todo.isDone && !lifted) 0.6f else 1f)
+            .shadow(if (lifted) 14.dp else 3.dp, shape, ambientColor = Color(0x402B4ACB), spotColor = Color(0x402B4ACB))
             .clip(shape)
-            .background(Color.White)
+            .background(A.Card)
             .clickable(onClick = onOpen)
             .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
     ) {
@@ -571,12 +610,12 @@ private fun EmptyA(modifier: Modifier = Modifier) {
     ) {
         Canvas(Modifier.size(width = 84.dp, height = 100.dp)) {
             val r = CornerRadius(14.dp.toPx())
-            drawRoundRect(Color(0xFFDDE3FB), cornerRadius = r)
+            drawRoundRect(dk(Color(0xFFDDE3FB), Color(0xFF262E52)), cornerRadius = r)
             val left = 16.dp.toPx()
             val lineH = 6.dp.toPx()
             listOf(0.62f, 0.5f, 0.62f, 0.38f).forEachIndexed { i, frac ->
                 drawRoundRect(
-                    Color(0xFFB9C5F5),
+                    dk(Color(0xFFB9C5F5), Color(0xFF3B4A86)),
                     topLeft = Offset(left, 22.dp.toPx() + i * 17.dp.toPx()),
                     size = Size(size.width * frac, lineH),
                     cornerRadius = CornerRadius(lineH / 2),
@@ -693,7 +732,7 @@ private fun AddSheetA(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color.White,
+        containerColor = A.Card,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
@@ -756,7 +795,7 @@ private fun DetailSheetA(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = Color.White,
+        containerColor = A.Card,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
     ) {
         Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
@@ -810,4 +849,52 @@ private fun DetailSheetA(
             }
         }
     }
+}
+
+// ───────────────────────── 꾹 눌러 옮기기 ─────────────────────────
+
+/** 목록에서 묶음 제목 칸의 키 */
+private val TodoGroup.key: String get() = "h-${category?.id ?: "none"}"
+
+/** 끄는 동안의 순서(제목 키와 할 일 id)대로 묶음을 다시 짜요. 개수(완료/전체)도 옮긴 만큼 고쳐요. */
+private fun regroup(groups: List<TodoGroup>, order: List<Any>, visible: List<Todo>): List<TodoGroup> {
+    val byId = visible.associateBy { it.id }
+    val byKey = groups.associateBy { it.key }
+    val result = mutableListOf<TodoGroup>()
+    var head: TodoGroup? = null
+    val todos = mutableListOf<Todo>()
+    fun flush() {
+        val g = head ?: return
+        val now = todos.toList()
+        result += TodoGroup(
+            g.category,
+            now,
+            done = g.done - g.todos.count { it.isDone } + now.count { it.isDone },
+            total = g.total - g.todos.size + now.size,
+        )
+        todos.clear()
+    }
+    order.forEach { k ->
+        when (k) {
+            is String -> {
+                flush()
+                head = byKey[k]
+            }
+            is Long -> byId[k]?.let { todos += it }
+        }
+    }
+    flush()
+    // 끄는 동안 새로 생긴 묶음은 뒤에 그대로
+    return result + groups.filter { g -> result.none { it.key == g.key } }
+}
+
+/** 놓은 자리: 그 묶음의 할 일 id 순서와 카테고리 id (분류 없음이면 null) */
+private fun dropResult(order: List<Any>, movedId: Long, groups: List<TodoGroup>): Pair<List<Long>, Long?>? {
+    val at = order.indexOf(movedId)
+    if (at < 0) return null
+    val headAt = (at downTo 0).firstOrNull { order[it] is String } ?: return null
+    val headKey = order[headAt] as String
+    val group = groups.firstOrNull { it.key == headKey } ?: return null
+    val ids = order.drop(headAt + 1).takeWhile { it is Long }.map { it as Long }
+    return ids to group.category?.id
 }
