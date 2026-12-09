@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -107,6 +108,14 @@ fun HomeB(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
     val today = LocalDate.now()
     val selTrip = trips.at(selectedDate)
     val groups = buildGroups(categories, visible, dayTodos)
+    // 달력에서 날짜를 누르면 그날 할 일 부분(여행 띠 → 카테고리 묶음과 + 입력)이 맨 위에 오도록 내려가요.
+    // 0: 큰 날짜, 1: 진행 카드, 2: 달력, 3: 여행 띠 또는 목록 시작
+    val listState = rememberLazyListState()
+    val listScope = rememberCoroutineScope()
+    val pickDate: (LocalDate) -> Unit = { d ->
+        vm.selectDate(d)
+        listScope.launch { listState.animateScrollToItem(3) }
+    }
 
     // 입력줄이 열려 있는 묶음 ("c<id>" 또는 "none"), 옵션 시트·수정 시트로 연 할 일
     var openKey by rememberSaveable { mutableStateOf<String?>(null) }
@@ -121,7 +130,7 @@ fun HomeB(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
             .statusBarsPadding()
             .imePadding(),
     ) {
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
             item { HeaderB(selectedDate, today, vm::selectDate) }
             item { ProgressCardB(dayTodos) }
             item {
@@ -133,7 +142,7 @@ fun HomeB(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                     monthTodos = monthTodos,
                     categories = categories,
                     look = LookB,
-                    onSelect = vm::selectDate,
+                    onSelect = pickDate,
                     onMonth = vm::showMonth,
                     modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 16.dp),
                     trips = trips,
