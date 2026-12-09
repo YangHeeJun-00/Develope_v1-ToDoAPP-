@@ -52,7 +52,7 @@ feedback.email=받을@메일.주소
 
 ## GitHub에서 빌드
 
-`main`에 올리면 GitHub Actions가 두 시안의 APK를 빌드해 실행 결과의 Artifacts에 올려요 (`.github/workflows/build.yml`).
+`main`에 올리면 GitHub Actions가 두 시안의 APK를 빌드해 [Releases](../../releases)의 `v버전` 릴리스에 APK 파일로 올려요 (`.github/workflows/build.yml`). 같은 버전으로 다시 빌드하면 그 릴리스의 APK가 새 파일로 바뀌어요.
 
 - 저장소 Secret `FEEDBACK_EMAIL`: 의견 보내기 받는 주소 (없으면 비워서 빌드)
 - 저장소 Secret `DEBUG_KEYSTORE_BASE64`: PC의 `debug.keystore`를 base64로 바꾼 값. 넣어 두면 GitHub에서 만든 APK도 PC에서 빌드한 앱 위에 그대로 업데이트돼요. 없으면 매번 다른 키로 서명돼서 기존 앱을 지워야 설치돼요.
