@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -118,6 +119,14 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
     var profileOpen by rememberSaveable { mutableStateOf(false) }
     val today = LocalDate.now()
     val groups = buildGroups(categories, visible, dayTodos)
+    // 달력에서 날짜를 누르면 그날 할 일 부분(여행 띠 → "할 일" 제목)이 맨 위에 오도록 내려가요.
+    // 0: 머리, 1: 달력, 2: 여행 띠 또는 "할 일" 제목
+    val listState = rememberLazyListState()
+    val listScope = rememberCoroutineScope()
+    val pickDate: (LocalDate) -> Unit = { d ->
+        vm.selectDate(d)
+        listScope.launch { listState.animateScrollToItem(2) }
+    }
     val openAdd = { id: Long? ->
         sheetCategoryId = id
         sheetOpen = true
@@ -127,7 +136,7 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
         Column(Modifier.fillMaxSize()) {
             // 상태 표시줄 자리 (스크롤해도 파랗게 유지)
             Box(Modifier.fillMaxWidth().background(A.Primary).statusBarsPadding())
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 96.dp)) {
+            LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
                 item(key = "header") {
                     HeaderA(today, dayTodos, name, intro, onProfile = { profileOpen = true })
                 }
@@ -149,7 +158,7 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                             monthTodos = monthTodos,
                             categories = categories,
                             look = LookA,
-                            onSelect = vm::selectDate,
+                            onSelect = pickDate,
                             onMonth = vm::showMonth,
                             trips = trips,
                             diaries = diaries,
