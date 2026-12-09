@@ -73,6 +73,7 @@ import com.example.todo.ui.koDayFull
 import com.example.todo.ui.AlarmLine
 import com.example.todo.ui.HomeMonthCalendar
 import com.example.todo.ui.RecordsUi
+import com.example.todo.ui.ScrollJumpButtons
 import com.example.todo.ui.TodayRecordCard
 import com.example.todo.ui.TripBanner
 import com.example.todo.ui.TripChipsRow
@@ -130,113 +131,124 @@ fun HomeB(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
             .statusBarsPadding()
             .imePadding(),
     ) {
-        LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(bottom = 24.dp)) {
-            item { HeaderB(selectedDate, today, vm::selectDate) }
-            item { ProgressCardB(dayTodos) }
-            item {
-                HomeMonthCalendar(
-                    month = shownMonth,
-                    selected = selectedDate,
-                    today = today,
-                    sundayFirst = sundayFirst,
-                    monthTodos = monthTodos,
-                    categories = categories,
-                    look = LookB,
-                    onSelect = pickDate,
-                    onMonth = vm::showMonth,
-                    modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 16.dp),
-                    trips = trips,
-                    diaries = diaries,
-                    footer = {
-                        TripChipsRow(
-                            trips = trips,
-                            month = shownMonth,
-                            look = LookB,
-                            onOpen = { records.openTrip(it.id) },
-                            onNew = { records.tripNew = true },
-                        )
-                    },
-                )
-            }
-            if (selTrip != null) {
-                item(key = "trip-banner") {
-                    TripBanner(
-                        trip = selTrip,
-                        date = selectedDate,
-                        onOpen = { records.openTrip(selTrip.id) },
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp),
+        // 목록 + 오른쪽 아래 맨 위로/맨 아래로 버튼 (아래 여백은 버튼 아래까지 끝 항목을 올려 볼 수 있게)
+        Box(Modifier.weight(1f)) {
+            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = 120.dp)) {
+                item { HeaderB(selectedDate, today, vm::selectDate) }
+                item { ProgressCardB(dayTodos) }
+                item {
+                    HomeMonthCalendar(
+                        month = shownMonth,
+                        selected = selectedDate,
+                        today = today,
+                        sundayFirst = sundayFirst,
+                        monthTodos = monthTodos,
+                        categories = categories,
+                        look = LookB,
+                        onSelect = pickDate,
+                        onMonth = vm::showMonth,
+                        modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 16.dp),
+                        trips = trips,
+                        diaries = diaries,
+                        footer = {
+                            TripChipsRow(
+                                trips = trips,
+                                month = shownMonth,
+                                look = LookB,
+                                onOpen = { records.openTrip(it.id) },
+                                onNew = { records.tripNew = true },
+                            )
+                        },
                     )
                 }
-            }
-            item { Spacer(Modifier.height(10.dp)) }
-            if (groups.isEmpty()) {
-                item { EmptyB() }
-            }
-            groups.forEach { g ->
-                val key = g.category?.let { "c${it.id}" } ?: "none"
-                val idx = g.category?.colorIndex
-                val name = g.category?.name ?: UNCATEGORIZED
-                val isOpen = openKey == key
-                item(key = "h-$key") {
-                    GroupHeaderB(
-                        name = name,
-                        count = g.countText,
-                        color = B.cat(idx),
-                        dark = B.catDark(idx),
-                        open = isOpen,
-                        onToggleInput = { openKey = if (isOpen) null else key },
-                        modifier = Modifier.animateItem(),
-                    )
-                }
-                if (isOpen) {
-                    item(key = "in-$key") {
-                        InlineInputB(
-                            hint = "${name}에 추가할 일",
-                            color = B.cat(idx),
-                            onAdd = { text -> vm.addTodo(text, g.category?.id) },
+                if (selTrip != null) {
+                    item(key = "trip-banner") {
+                        TripBanner(
+                            trip = selTrip,
+                            date = selectedDate,
+                            onOpen = { records.openTrip(selTrip.id) },
+                            modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 16.dp),
                         )
                     }
                 }
-                items(g.todos, key = { it.id }) { todo ->
-                    TodoRowB(
-                        todo = todo,
-                        subs = subtasks[todo.id].orEmpty(),
-                        color = B.cat(idx),
-                        onToggle = { vm.toggleDone(todo) },
-                        onOpen = {
-                            optionsPage = null
-                            optionsId = todo.id
-                        },
-                        onToggleSub = vm::toggleSubtask,
-                        onAddSub = {
-                            optionsPage = "SUBS"
-                            optionsId = todo.id
-                        },
-                        onStar = { vm.toggleStar(todo) },
-                        onDelete = { vm.deleteTodo(todo) },
-                        modifier = Modifier.animateItem(),
+                item { Spacer(Modifier.height(10.dp)) }
+                if (groups.isEmpty()) {
+                    item { EmptyB() }
+                }
+                groups.forEach { g ->
+                    val key = g.category?.let { "c${it.id}" } ?: "none"
+                    val idx = g.category?.colorIndex
+                    val name = g.category?.name ?: UNCATEGORIZED
+                    val isOpen = openKey == key
+                    item(key = "h-$key") {
+                        GroupHeaderB(
+                            name = name,
+                            count = g.countText,
+                            color = B.cat(idx),
+                            dark = B.catDark(idx),
+                            open = isOpen,
+                            onToggleInput = { openKey = if (isOpen) null else key },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                    if (isOpen) {
+                        item(key = "in-$key") {
+                            InlineInputB(
+                                hint = "${name}에 추가할 일",
+                                color = B.cat(idx),
+                                onAdd = { text -> vm.addTodo(text, g.category?.id) },
+                            )
+                        }
+                    }
+                    items(g.todos, key = { it.id }) { todo ->
+                        TodoRowB(
+                            todo = todo,
+                            subs = subtasks[todo.id].orEmpty(),
+                            color = B.cat(idx),
+                            onToggle = { vm.toggleDone(todo) },
+                            onOpen = {
+                                optionsPage = null
+                                optionsId = todo.id
+                            },
+                            onToggleSub = vm::toggleSubtask,
+                            onAddSub = {
+                                optionsPage = "SUBS"
+                                optionsId = todo.id
+                            },
+                            onStar = { vm.toggleStar(todo) },
+                            onDelete = { vm.deleteTodo(todo) },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+                }
+                item(key = "record") {
+                    TodayRecordCard(
+                        date = selectedDate,
+                        today = today,
+                        diary = diaries[selectedDate.toEpochDay()],
+                        dayTodos = dayTodos,
+                        trip = selTrip,
+                        recentEmojis = recentEmojis,
+                        look = LookB,
+                        onWrite = { emoji, picker -> records.openDiary(selectedDate, emoji, picker) },
+                        modifier = Modifier
+                            .animateItem()
+                            .padding(start = 20.dp, end = 20.dp, top = 20.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .border(1.dp, B.TileBorder, RoundedCornerShape(18.dp))
+                            .background(Color.White)
+                            .padding(16.dp),
                     )
                 }
             }
-            item(key = "record") {
-                TodayRecordCard(
-                    date = selectedDate,
-                    today = today,
-                    diary = diaries[selectedDate.toEpochDay()],
-                    dayTodos = dayTodos,
-                    trip = selTrip,
-                    recentEmojis = recentEmojis,
-                    look = LookB,
-                    onWrite = { emoji, picker -> records.openDiary(selectedDate, emoji, picker) },
-                    modifier = Modifier
-                        .animateItem()
-                        .padding(start = 20.dp, end = 20.dp, top = 20.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .border(1.dp, B.TileBorder, RoundedCornerShape(18.dp))
-                        .background(Color.White)
-                        .padding(16.dp),
-                )
-            }
+            ScrollJumpButtons(
+                listState = listState,
+                tint = B.Coral,
+                border = B.TileBorder,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 16.dp, bottom = 16.dp),
+            )
         }
     }
 

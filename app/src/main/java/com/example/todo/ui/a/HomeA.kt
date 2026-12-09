@@ -71,6 +71,7 @@ import com.example.todo.ui.Avatar
 import com.example.todo.ui.HintField
 import com.example.todo.ui.HomeMonthCalendar
 import com.example.todo.ui.RecordsUi
+import com.example.todo.ui.ScrollJumpButtons
 import com.example.todo.ui.TodayRecordCard
 import com.example.todo.ui.TripBanner
 import com.example.todo.ui.TripChipsRow
@@ -136,7 +137,8 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
         Column(Modifier.fillMaxSize()) {
             // 상태 표시줄 자리 (스크롤해도 파랗게 유지)
             Box(Modifier.fillMaxWidth().background(A.Primary).statusBarsPadding())
-            LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
+            // 아래 여백: + 버튼과 맨 위로/맨 아래로 버튼 아래까지 끝 항목을 올려 볼 수 있게
+            LazyColumn(Modifier.weight(1f), state = listState, contentPadding = PaddingValues(bottom = 188.dp)) {
                 item(key = "header") {
                     HeaderA(today, dayTodos, name, intro, onProfile = { profileOpen = true })
                 }
@@ -287,6 +289,16 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
         ) {
             Text("+", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Medium)
         }
+
+        // + 버튼 바로 위: 맨 위로 / 맨 아래로 (동그라미 두 개를 위아래로 붙인 모양)
+        ScrollJumpButtons(
+            listState = listState,
+            tint = A.Primary,
+            border = A.Divider,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 28.dp, bottom = 92.dp),
+        )
     }
 
     if (sheetOpen) {

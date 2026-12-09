@@ -29,6 +29,10 @@ object IconPaths {
     const val EDIT = "M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"
     const val TRASH = "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"
     const val CHECK = "M5 12.5l4.5 4.5L19 7.5"
+    /** 맨 위로: 위쪽 막대 + 위로 꺾쇠 */
+    const val TO_TOP = "M6 6h12M7 17l5-5 5 5"
+    /** 맨 아래로: 아래쪽 막대 + 아래로 꺾쇠 */
+    const val TO_BOTTOM = "M6 18h12M7 7l5 5 5-5"
 }
 
 @Composable
