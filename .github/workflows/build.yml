@@ -3,7 +3,14 @@ name: APK 빌드
 on:
   push:
     branches: [main]
+    # 설명 글(README 등)만 고쳤을 때는 다시 빌드하지 않아요
+    paths-ignore:
+      - '**.md'
   workflow_dispatch:
+
+# 릴리스를 만들고 APK를 올리려면 쓰기 권한이 필요해요
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -58,8 +65,16 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           ls -l out
 
-      - uses: actions/upload-artifact@v5
-        with:
-          name: TodoApp-${{ steps.names.outputs.version }}
-          path: out/*.apk
-          if-no-files-found: error
+      # 압축 파일(Artifacts) 대신 릴리스에 APK 파일을 그대로 올려요: Releases → v버전
+      - name: 릴리스에 APK 올리기
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.names.outputs.version }}
+        run: |
+          TAG="v$VERSION"
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --target "$GITHUB_SHA" --title "TodoApp $VERSION" \
+              --notes "TodoApp-A-$VERSION.apk: 시안 A (할 일 A), TodoApp-B-$VERSION.apk: 시안 B (할 일 B). 폰에서 받아 설치하세요."
+          fi
+          gh release upload "$TAG" out/*.apk --clobber
+          echo "::notice::https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG 에 APK를 올렸어요."
