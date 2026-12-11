@@ -52,6 +52,7 @@ object OptColors {
     val Postpone = Color(0xFFE8590C)
     val Again = Color(0xFF1C7ED6)
     val Date = Color(0xFF7048E8)
+    val Copy = Color(0xFF9C36B5)
     val Category = Color(0xFF0C8599)
     val Star = Color(0xFFE67700)
     val Memo = Color(0xFF2F9E44)

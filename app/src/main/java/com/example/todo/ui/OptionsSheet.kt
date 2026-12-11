@@ -62,7 +62,7 @@ import java.time.LocalDate
 import com.example.todo.ui.theme.A
 import com.example.todo.ui.theme.dk
 
-private enum class OptPage { MAIN, ALARM, PHOTO, SUBS, MOVE, CATEGORY, MEMO }
+private enum class OptPage { MAIN, ALARM, PHOTO, SUBS, MOVE, COPY, CATEGORY, MEMO }
 
 /**
  * 할 일을 누르면 올라오는 옵션 시트.
@@ -162,6 +162,34 @@ fun TodoOptionsSheet(
                         },
                     )
                 }
+                OptPage.COPY -> {
+                    // 다른 날에 복사: 여러 날을 골라 한 번에
+                    val context = LocalContext.current
+                    var days by rememberSaveable(todo.id) { mutableStateOf(listOf<Long>()) }
+                    val dates = days.map { LocalDate.ofEpochDay(it) }.toSet()
+                    Text("어느 날에 복사할까요?", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = look.text)
+                    Spacer(Modifier.height(2.dp))
+                    Text("여러 날을 고를 수 있어요. 완료 표시와 인증 사진은 빼고 복사돼요.", fontSize = 12.sp, color = look.sub)
+                    Spacer(Modifier.height(10.dp))
+                    CopyDatesSection(
+                        source = date,
+                        selected = dates,
+                        sundayFirst = sundayFirst,
+                        look = look,
+                        todosBetween = vm::todosBetween,
+                        onChange = { set -> days = set.map { it.toEpochDay() }.sorted() },
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    CopyButton(
+                        if (dates.isEmpty()) "복사할 날짜를 골라 주세요" else "${dates.size}일에 복사",
+                        enabled = dates.isNotEmpty(),
+                        look = look,
+                    ) {
+                        vm.copyToDates(listOf(todo), dates)
+                        context.toastCopied(1, dates.size)
+                        close()
+                    }
+                }
                 OptPage.CATEGORY -> CategoryPage(categories, todo.categoryId, look) {
                     vm.setCategory(todo, it)
                     page = OptPage.MAIN
@@ -223,6 +251,7 @@ private fun MainPage(
         Triple("내일로 미루기", IconPaths.POSTPONE, OptColors.Postpone) to { vm.moveTo(todo, tomorrow); close() },
         Triple("내일도 하기", IconPaths.AGAIN, OptColors.Again) to { vm.copyTo(todo, tomorrow); close() },
         Triple("날짜 옮기기", IconPaths.DATE, OptColors.Date) to { go(OptPage.MOVE) },
+        Triple("다른 날에 복사", IconPaths.COPY, OptColors.Copy) to { go(OptPage.COPY) },
         Triple("카테고리 바꾸기", IconPaths.CATEGORY, OptColors.Category) to { go(OptPage.CATEGORY) },
         Triple(if (todo.starred) "중요 표시 해제" else "중요 표시", IconPaths.STAR, OptColors.Star) to { vm.toggleStar(todo); close() },
         Triple("메모 쓰기", IconPaths.MEMO, OptColors.Memo) to { go(OptPage.MEMO) },
@@ -253,6 +282,8 @@ private fun MainPage(
                     )
                 }
             }
+            // 버튼이 홀수 개라 마지막 줄에 하나만 남으면 반 칸만 차지하게
+            if (rowItems.size == 1) Spacer(Modifier.weight(1f))
         }
     }
     Spacer(Modifier.height(16.dp))

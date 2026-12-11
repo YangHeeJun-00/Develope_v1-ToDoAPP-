@@ -23,6 +23,7 @@ object IconPaths {
     const val POSTPONE = "M12 4a8 8 0 1 0 0 16a8 8 0 1 0 0-16zM12 8v4l3 2"
     const val AGAIN = "M5 12h14M13 6l6 6-6 6"
     const val DATE = CAL + "M9 15.5h6M13 13.5l2 2-2 2"
+    const val COPY = "M9 9h10v11H9zM5 15V4h10"
     const val CATEGORY = "M3 12V4h8l10 10-8 8zM7.5 7.5h.01"
     const val STAR = "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"
     const val MEMO = "M7 8h10M7 12h10M7 16h6"

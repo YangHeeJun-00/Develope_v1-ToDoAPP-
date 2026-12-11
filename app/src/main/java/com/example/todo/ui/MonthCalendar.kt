@@ -368,3 +368,83 @@ fun MovePickerCalendar(
         )
     }
 }
+
+/**
+ * 다른 날에 복사 달력: 여러 날을 골라요. 고른 날은 채운 원, 원래 날은 회색 테두리(고를 수 없어요),
+ * 오늘은 옅은 배경, 남은 할 일이 있는 날은 점.
+ */
+@Composable
+fun CopyPickerCalendar(
+    source: LocalDate,
+    today: LocalDate,
+    selected: Set<LocalDate>,
+    sundayFirst: Boolean,
+    look: Look,
+    todosBetween: (LocalDate, LocalDate) -> Flow<Map<LocalDate, List<Todo>>>,
+    onToggle: (LocalDate) -> Unit,
+) {
+    var month by rememberSaveable { mutableStateOf(YearMonth.from(source)) }
+    val start = monthGridStart(month, sundayFirst)
+    val flow = remember(start) { todosBetween(start, start.plusDays(GRID_CELLS - 1L)) }
+    val data by flow.collectAsState(initial = emptyMap())
+
+    Column {
+        MonthNav(month, look, onPrev = { month = month.minusMonths(1) }, onNext = { month = month.plusMonths(1) })
+        Spacer(Modifier.height(4.dp))
+        WeekdayHeader(sundayFirst, look)
+        MonthGrid(month, sundayFirst) { date, inMonth ->
+            val isSource = date == source
+            val isPicked = date in selected
+            val isToday = date == today
+            val hasOpen = data[date].orEmpty().any { !it.isDone }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .padding(vertical = 2.dp)
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .then(if (isSource) Modifier else Modifier.clickable { onToggle(date) }),
+            ) {
+                Spacer(Modifier.height(4.dp))
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(
+                            when {
+                                isPicked -> look.primary
+                                isToday -> look.todaySoft
+                                else -> Color.Transparent
+                            },
+                        )
+                        .then(
+                            when {
+                                isSource -> Modifier.border(1.5.dp, look.sub.copy(alpha = 0.6f), CircleShape)
+                                isToday && !isPicked -> Modifier.border(1.5.dp, look.primary, CircleShape)
+                                else -> Modifier
+                            },
+                        ),
+                ) {
+                    Text(
+                        "${date.dayOfMonth}",
+                        fontSize = 14.sp,
+                        fontWeight = if (isPicked || isToday) FontWeight.ExtraBold else FontWeight.Medium,
+                        color = when {
+                            isPicked -> Color.White
+                            isSource -> look.sub
+                            else -> dayColor(date, look)
+                        }.let { if (inMonth) it else it.copy(alpha = 0.35f) },
+                    )
+                }
+                Spacer(Modifier.height(3.dp))
+                Box(
+                    Modifier
+                        .size(4.dp)
+                        .clip(CircleShape)
+                        .background(if (hasOpen) look.primary.copy(alpha = if (inMonth) 1f else 0.4f) else Color.Transparent),
+                )
+            }
+        }
+    }
+}

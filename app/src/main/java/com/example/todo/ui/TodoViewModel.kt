@@ -302,6 +302,32 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /**
+     * 다른 날에 복사: 고른 할 일들을 고른 날마다 하나씩 만들어요.
+     * 완료·사진은 빼고, 하위 할 일은 체크를 풀고 같이 복사해요. 그날 목록 맨 아래에 고른 순서대로 붙어요.
+     */
+    fun copyToDates(todos: List<Todo>, dates: Collection<LocalDate>) {
+        if (todos.isEmpty() || dates.isEmpty()) return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            dates.sorted().forEach { d ->
+                todos.forEachIndexed { i, todo ->
+                    val copy = todo.copy(
+                        id = 0,
+                        date = d.toEpochDay(),
+                        isDone = false,
+                        createdAt = now,
+                        position = now + i,
+                        photo = null,
+                        photoAt = null,
+                    )
+                    val newId = dao.copyTodo(todo, copy)
+                    Alarms.schedule(app, copy.copy(id = newId))
+                }
+            }
+        }
+    }
+
     fun deleteTodo(todo: Todo) {
         viewModelScope.launch {
             Alarms.cancel(app, todo.id)

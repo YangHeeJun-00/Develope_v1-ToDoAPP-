@@ -72,6 +72,7 @@ import com.example.todo.data.Subtask
 import com.example.todo.data.Todo
 import com.example.todo.data.memoLines
 import com.example.todo.ui.AlarmLine
+import com.example.todo.ui.CopyTodosSheet
 import com.example.todo.ui.Avatar
 import com.example.todo.ui.HintField
 import com.example.todo.ui.HomeMonthCalendar
@@ -128,6 +129,7 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
     var optionsPage by rememberSaveable { mutableStateOf<String?>(null) }
     var detailId by rememberSaveable { mutableStateOf<Long?>(null) }
     var profileOpen by rememberSaveable { mutableStateOf(false) }
+    var copyOpen by rememberSaveable { mutableStateOf(false) }
     val today = LocalDate.now()
     val groups = buildGroups(categories, visible, dayTodos)
     // 달력에서 날짜를 누르면 그날 할 일 부분(여행 띠 → "할 일" 제목)이 맨 위에 오도록 내려가요.
@@ -227,6 +229,22 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                         )
                         Text("${dayTodos.size}", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = A.Primary)
                         Spacer(Modifier.weight(1f))
+                        if (dayTodos.isNotEmpty()) {
+                            // 그날 할 일을 골라 다른 날에도 똑같이 넣기
+                            Text(
+                                "복사",
+                                color = A.Primary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(A.Card)
+                                    .border(1.dp, A.Border, CircleShape)
+                                    .clickable { copyOpen = true }
+                                    .padding(horizontal = 14.dp, vertical = 6.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        }
                         Text(
                             "오늘로",
                             color = A.Primary,
@@ -379,6 +397,19 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
     }
 
     if (profileOpen) ProfileSheet(vm, LookA) { profileOpen = false }
+
+    if (copyOpen && dayTodos.isNotEmpty()) {
+        CopyTodosSheet(
+            vm = vm,
+            source = selectedDate,
+            // 홈에 보이는 순서(카테고리 묶음 → 순서)대로, 숨긴 완료 할 일도 함께
+            todos = buildGroups(categories, dayTodos, dayTodos).flatMap { it.todos },
+            categories = categories,
+            sundayFirst = sundayFirst,
+            look = LookA,
+            onDismiss = { copyOpen = false },
+        )
+    }
 }
 
 /** 아래 칸을 위로 겹치게 올립니다 (올린 만큼 자리도 줄여서 빈칸이 안 생겨요) */
