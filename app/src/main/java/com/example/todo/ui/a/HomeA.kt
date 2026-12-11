@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -32,7 +33,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
@@ -62,7 +62,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -76,6 +80,7 @@ import com.example.todo.ui.CopyTodosSheet
 import com.example.todo.ui.Avatar
 import com.example.todo.ui.HintField
 import com.example.todo.ui.HomeMonthCalendar
+import com.example.todo.ui.MonthProgress
 import com.example.todo.ui.RecordsUi
 import com.example.todo.ui.ScrollJumpButtons
 import com.example.todo.ui.TodayRecordCard
@@ -100,6 +105,7 @@ import com.example.todo.ui.theme.LookA
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalDate
+import kotlin.math.roundToInt
 import com.example.todo.ui.theme.dk
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.graphicsLayer
@@ -122,6 +128,8 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
     val trips by vm.trips.collectAsStateWithLifecycle()
     val diaries by vm.diaries.collectAsStateWithLifecycle()
     val recentEmojis by vm.settings.recentEmojis.collectAsStateWithLifecycle()
+    val scrollOnPick by vm.settings.scrollOnPick.collectAsStateWithLifecycle()
+    val monthProgress by vm.monthProgress.collectAsStateWithLifecycle()
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
     // 추가 시트에 미리 골라 둘 카테고리 (FAB: 첫 카테고리, 묶음의 +: 그 카테고리)
     var sheetCategoryId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -133,12 +141,13 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
     val today = LocalDate.now()
     val groups = buildGroups(categories, visible, dayTodos)
     // 달력에서 날짜를 누르면 그날 할 일 부분(여행 띠 → "할 일" 제목)이 맨 위에 오도록 내려가요.
+    // 설정 > 할 일 > '날짜를 누르면 할 일로 내려가기'를 끄면 화면은 그대로예요.
     // 0: 머리, 1: 달력, 2: 여행 띠 또는 "할 일" 제목
     val listState = rememberLazyListState()
     val listScope = rememberCoroutineScope()
     val pickDate: (LocalDate) -> Unit = { d ->
         vm.selectDate(d)
-        listScope.launch { listState.animateScrollToItem(2) }
+        if (scrollOnPick) listScope.launch { listState.animateScrollToItem(2) }
     }
     val openAdd = { id: Long? ->
         sheetCategoryId = id
@@ -169,7 +178,7 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                 contentPadding = PaddingValues(bottom = 188.dp),
             ) {
                 item(key = "header") {
-                    HeaderA(today, dayTodos, name, intro, onProfile = { profileOpen = true })
+                    HeaderA(today, selectedDate, dayTodos, monthProgress, name, intro, onProfile = { profileOpen = true })
                 }
                 item(key = "calendar") {
                     Box(
@@ -191,6 +200,7 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                             look = LookA,
                             onSelect = pickDate,
                             onMonth = vm::showMonth,
+                            todosBetween = vm::todosBetween,
                             trips = trips,
                             diaries = diaries,
                             footer = {
@@ -423,22 +433,20 @@ private fun Modifier.overlapUp(dp: Int) = layout { measurable, constraints ->
 @Composable
 private fun HeaderA(
     today: LocalDate,
+    selected: LocalDate,
     dayTodos: List<Todo>,
+    month: MonthProgress,
     name: String,
     intro: String,
     onProfile: () -> Unit,
 ) {
-    val total = dayTodos.size
-    val done = dayTodos.count { it.isDone }
-    val progress by animateFloatAsState(if (total == 0) 0f else done.toFloat() / total, tween(500), label = "ring")
-
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
             .background(A.Header)
-            .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 40.dp),
+            .padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 40.dp),
     ) {
         Column(Modifier.weight(1f)) {
             Text(
@@ -462,6 +470,8 @@ private fun HeaderA(
                     color = if (name.isBlank()) Color.White.copy(alpha = 0.7f) else Color.White,
                     fontSize = if (name.isBlank()) 17.sp else 22.sp,
                     fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
             Spacer(Modifier.height(8.dp))
@@ -469,20 +479,70 @@ private fun HeaderA(
                 intro.ifBlank { INTRO_HINT },
                 color = Color.White.copy(alpha = if (intro.isBlank()) 0.65f else 0.92f),
                 fontSize = 14.sp,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.clickable(onClick = onProfile),
             )
         }
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(72.dp)) {
-            CircularProgressIndicator(
-                progress = { progress },
-                modifier = Modifier.size(72.dp),
-                color = A.Yellow,
-                strokeWidth = 8.dp,
-                trackColor = A.RingTrack,
-                strokeCap = StrokeCap.Round,
-            )
-            Text("$done/$total", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+        Spacer(Modifier.width(8.dp))
+        // 달성률: 왼쪽은 고른 날, 오른쪽은 달력에 보이는 달
+        val isToday = selected == today
+        RateRing(
+            done = dayTodos.count { it.isDone },
+            total = dayTodos.size,
+            label = if (isToday) "오늘" else "${selected.monthValue}/${selected.dayOfMonth}",
+            what = if (isToday) "오늘" else "${selected.monthValue}월 ${selected.dayOfMonth}일",
+            color = A.Yellow,
+        )
+        Spacer(Modifier.width(6.dp))
+        RateRing(
+            done = month.done,
+            total = month.total,
+            label = "${month.month.monthValue}월",
+            what = "${month.month.year}년 ${month.month.monthValue}월",
+            color = RateMint,
+        )
+    }
+}
+
+private val RateMint = Color(0xFF63E6BE)
+
+/** 달성률 동그라미 하나: 가운데 %, 아래 "오늘 2/6" 처럼 이름과 끝낸 수 / 전체 */
+@Composable
+private fun RateRing(done: Int, total: Int, label: String, what: String, color: Color) {
+    val ratio = if (total == 0) 0f else done.toFloat() / total
+    val progress by animateFloatAsState(ratio, tween(500), label = "rate")
+    val pct = if (total == 0) "–" else "${(ratio * 100).roundToInt()}%"
+    val spoken = "$what 달성률 " + (if (total == 0) "할 일 없음" else "${(ratio * 100).roundToInt()}%") + ", ${total}개 중 ${done}개 끝냄"
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .widthIn(min = 62.dp)
+            .clearAndSetSemantics { contentDescription = spoken },
+    ) {
+        val track = A.RingTrack
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(58.dp)) {
+            Canvas(Modifier.size(58.dp)) {
+                val stroke = 7.dp.toPx()
+                val inset = stroke / 2
+                val arcSize = Size(size.width - stroke, size.height - stroke)
+                drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
+                // 0%일 때 둥근 끝이 점처럼 보이지 않게 아무것도 그리지 않아요
+                if (done > 0 && progress > 0f) {
+                    drawArc(color, -90f, 360f * progress, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
+                }
+            }
+            Text(pct, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
         }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "$label $done/$total",
+            color = A.HeaderSub,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 

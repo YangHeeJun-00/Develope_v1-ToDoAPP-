@@ -98,6 +98,7 @@ private fun SettingsMainA(
     val hideCompleted by vm.settings.hideCompleted.collectAsStateWithLifecycle()
     val sundayFirst by vm.settings.weekStartsSunday.collectAsStateWithLifecycle()
     val doneBottom by vm.settings.completedToBottom.collectAsStateWithLifecycle()
+    val scrollOnPick by vm.settings.scrollOnPick.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val themeMode by vm.settings.themeMode.collectAsStateWithLifecycle()
 
@@ -212,6 +213,26 @@ private fun SettingsMainA(
                 WeekPill("월요일", !sundayFirst) { vm.settings.setWeekStartsSunday(false) }
                 Spacer(Modifier.width(6.dp))
                 WeekPill("일요일", sundayFirst) { vm.settings.setWeekStartsSunday(true) }
+            }
+            DividerA()
+            RowA(onClick = { vm.settings.setScrollOnPick(!scrollOnPick) }) {
+                Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                    Text("날짜를 누르면 할 일로 내려가기", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = A.Text)
+                    Spacer(Modifier.height(2.dp))
+                    Text("달력에서 날짜를 고르면 그날 할 일이 보이게 화면을 내려요", fontSize = 13.sp, color = A.Sub)
+                }
+                Spacer(Modifier.width(12.dp))
+                Switch(
+                    checked = scrollOnPick,
+                    onCheckedChange = vm.settings::setScrollOnPick,
+                    colors = SwitchDefaults.colors(
+                        checkedTrackColor = A.Primary,
+                        checkedThumbColor = Color.White,
+                        uncheckedTrackColor = A.Divider,
+                        uncheckedThumbColor = Color.White,
+                        uncheckedBorderColor = Color.Transparent,
+                    ),
+                )
             }
         }
 

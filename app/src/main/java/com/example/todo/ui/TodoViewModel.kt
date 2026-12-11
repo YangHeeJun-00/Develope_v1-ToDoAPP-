@@ -40,6 +40,9 @@ fun monthGridStart(month: YearMonth, sundayFirst: Boolean): LocalDate = weekStar
 
 const val GRID_CELLS = 42
 
+/** 한 달의 끝낸 할 일 수 / 전체 할 일 수 */
+data class MonthProgress(val month: YearMonth, val done: Int, val total: Int)
+
 /** 목록 정렬: [완료한 일 아래로(설정 시)] → 순서(position: 꾹 눌러 옮긴 순서, 처음엔 추가한 순서) */
 private val doneBottomOrder = compareBy<Todo>({ it.isDone }, { it.position }, { it.id })
 private val addedOrder = compareBy<Todo>({ it.position }, { it.id })
@@ -90,6 +93,14 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
         combine(_shownMonth, settings.weekStartsSunday) { m, sunday -> monthGridStart(m, sunday) }
             .flatMapLatest { start -> todosBetween(start, start.plusDays(GRID_CELLS - 1L)) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** 달력에 보이는 달의 달성률 (홈 위쪽 오른쪽 동그라미) */
+    val monthProgress: StateFlow<MonthProgress> = _shownMonth
+        .flatMapLatest { m ->
+            dao.getTodosBetween(m.atDay(1).toEpochDay(), m.atEndOfMonth().toEpochDay())
+                .map { list -> MonthProgress(m, list.count { it.isDone }, list.size) }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MonthProgress(YearMonth.now(), 0, 0))
 
     val categories: StateFlow<List<Category>> = dao.getCategories()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())

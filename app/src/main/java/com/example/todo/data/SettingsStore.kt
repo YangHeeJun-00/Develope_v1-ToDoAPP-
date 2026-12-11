@@ -22,6 +22,15 @@ class SettingsStore private constructor(context: Context) {
     private val _completedToBottom = MutableStateFlow(prefs.getBoolean(KEY_DONE_BOTTOM, true))
     val completedToBottom: StateFlow<Boolean> = _completedToBottom.asStateFlow()
 
+    /** 달력에서 날짜를 누르면 그날 할 일 부분까지 화면을 내릴지 (기본: 내림) */
+    private val _scrollOnPick = MutableStateFlow(prefs.getBoolean(KEY_SCROLL_ON_PICK, true))
+    val scrollOnPick: StateFlow<Boolean> = _scrollOnPick.asStateFlow()
+
+    fun setScrollOnPick(value: Boolean) {
+        _scrollOnPick.value = value
+        prefs.edit().putBoolean(KEY_SCROLL_ON_PICK, value).apply()
+    }
+
     /** 프로필 (로그인 전까지는 폰 안에만 저장) */
     private val _profileName = MutableStateFlow(prefs.getString(KEY_NAME, "") ?: "")
     val profileName: StateFlow<String> = _profileName.asStateFlow()
@@ -106,6 +115,7 @@ class SettingsStore private constructor(context: Context) {
         private const val KEY_RECENT_EMOJI = "recentEmojis"
         private const val KEY_MAP_COLORS = "mapColors"
         private const val KEY_THEME = "themeMode"
+        private const val KEY_SCROLL_ON_PICK = "scrollOnPick"
 
         @Volatile private var instance: SettingsStore? = null
 
