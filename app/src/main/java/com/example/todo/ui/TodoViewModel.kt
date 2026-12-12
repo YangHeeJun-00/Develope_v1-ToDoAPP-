@@ -102,8 +102,12 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MonthProgress(YearMonth.now(), 0, 0))
 
-    val categories: StateFlow<List<Category>> = dao.getCategories()
+    /** 카테고리 (할 일 목록에서 제목을 꾹 눌러 끌어 바꾼 순서대로) */
+    val categories: StateFlow<List<Category>> = combine(dao.getCategories(), settings.categoryOrder) { cats, order -> sortCategories(cats, order) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** 할 일 목록에서 카테고리 제목을 끌어 놓은 순서를 저장해요 */
+    fun reorderCategories(ids: List<Long>) = settings.setCategoryOrder(ids)
 
     /** 카테고리 id → 할 일 개수 */
     val categoryCounts: StateFlow<Map<Long, Int>> = dao.getCategoryCounts()
@@ -391,4 +395,11 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
     fun deleteCategory(category: Category) {
         viewModelScope.launch { dao.deleteCategory(category.id) }
     }
+}
+
+/** 저장된 순서대로 카테고리를 줄 세워요. 순서에 없는 카테고리(새로 만든 것)는 만든 순서대로 뒤에 */
+internal fun sortCategories(categories: List<Category>, order: List<Long>): List<Category> {
+    if (order.isEmpty()) return categories
+    val rank = order.withIndex().associate { (i, id) -> id to i }
+    return categories.sortedWith(compareBy<Category>({ rank[it.id] ?: Int.MAX_VALUE }, { it.id }))
 }

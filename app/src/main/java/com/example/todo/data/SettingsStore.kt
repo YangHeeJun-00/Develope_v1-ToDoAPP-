@@ -31,6 +31,24 @@ class SettingsStore private constructor(context: Context) {
         prefs.edit().putBoolean(KEY_SCROLL_ON_PICK, value).apply()
     }
 
+    /** 홈 달력 첫 주·마지막 주 빈칸에 지난달·다음 달 날짜도 흐리게 보여 줄지 (기본: 이번 달 날짜만) */
+    private val _showOtherMonthDays = MutableStateFlow(prefs.getBoolean(KEY_OTHER_MONTH_DAYS, false))
+    val showOtherMonthDays: StateFlow<Boolean> = _showOtherMonthDays.asStateFlow()
+
+    /** 카테고리 순서 (id 목록). 비어 있거나 목록에 없는 카테고리는 만든 순서대로 뒤에 붙어요 */
+    private val _categoryOrder = MutableStateFlow(parseIds(prefs.getString(KEY_CATEGORY_ORDER, null)))
+    val categoryOrder: StateFlow<List<Long>> = _categoryOrder.asStateFlow()
+
+    fun setCategoryOrder(ids: List<Long>) {
+        _categoryOrder.value = ids
+        prefs.edit().putString(KEY_CATEGORY_ORDER, ids.joinToString(",")).apply()
+    }
+
+    fun setShowOtherMonthDays(value: Boolean) {
+        _showOtherMonthDays.value = value
+        prefs.edit().putBoolean(KEY_OTHER_MONTH_DAYS, value).apply()
+    }
+
     /** 프로필 (로그인 전까지는 폰 안에만 저장) */
     private val _profileName = MutableStateFlow(prefs.getString(KEY_NAME, "") ?: "")
     val profileName: StateFlow<String> = _profileName.asStateFlow()
@@ -116,6 +134,12 @@ class SettingsStore private constructor(context: Context) {
         private const val KEY_MAP_COLORS = "mapColors"
         private const val KEY_THEME = "themeMode"
         private const val KEY_SCROLL_ON_PICK = "scrollOnPick"
+        private const val KEY_OTHER_MONTH_DAYS = "showOtherMonthDays"
+        private const val KEY_CATEGORY_ORDER = "categoryOrder"
+
+        /** "3,1,2" → [3, 1, 2] */
+        private fun parseIds(text: String?): List<Long> =
+            text.orEmpty().split(',').mapNotNull { it.trim().toLongOrNull() }
 
         @Volatile private var instance: SettingsStore? = null
 

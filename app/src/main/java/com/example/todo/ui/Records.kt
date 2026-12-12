@@ -52,7 +52,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -74,6 +78,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.temporal.ChronoUnit
+import kotlin.math.roundToInt
 import com.example.todo.ui.theme.A
 import com.example.todo.ui.theme.dk
 import com.example.todo.ui.theme.brightFg
@@ -93,7 +98,45 @@ private val TripColorsLight = listOf(
 val TripColors: List<Pair<Color, Color>>
     get() = TripColorsLight.map { (fg, bg) -> brightFg(fg) to softBg(fg, bg) }
 
-fun Trip.colors(): Pair<Color, Color> = TripColors[colorIndex.mod(TripColorsLight.size)]
+/** 여행 색 만들기의 빠른 색: 정해 둔 4가지 + 분홍, 노랑 (0xRRGGBB) */
+val TripQuickColors: List<Int> = listOf(0x0B7285, 0xE8590C, 0x7048E8, 0x2F9E44, 0xE64980, 0xFAB005)
+
+/**
+ * 여행에 저장하는 색 값(Trip.colorIndex).
+ * 0~3 은 예전부터 쓰던 정해 둔 4가지 색이고, RGB로 직접 만든 색은 0xFFRRGGBB 를 그대로 담아요.
+ * 불투명한 색은 맨 앞 비트가 켜져 있어 늘 음수라서 0~3 과 겹치지 않아요. (DB 구조는 그대로)
+ */
+fun tripColorCode(rgb: Int): Int = (0xFF shl 24) or (rgb and 0xFFFFFF)
+
+fun rgbOf(r: Int, g: Int, b: Int): Int = (r shl 16) or (g shl 8) or b
+
+fun rgbHexOf(rgb: Int): String = "#%06X".format(rgb and 0xFFFFFF)
+
+/** 두 색을 RGB 그대로 섞어요 (t = 0 이면 a, 1 이면 b) */
+private fun mixRgb(a: Int, b: Int, t: Float): Int {
+    fun m(shift: Int): Int {
+        val x = (a shr shift) and 255
+        val y = (b shr shift) and 255
+        return (x + (y - x) * t).roundToInt().coerceIn(0, 255)
+    }
+    return rgbOf(m(16), m(8), m(0))
+}
+
+/**
+ * 여행 색 값 → (진한 글자색, 연한 배경색).
+ * 직접 만든 색이 너무 밝으면(노랑 같은) 흰 글자가 안 보이니 글자색만 조금 어둡게 하고,
+ * 배경은 그 색을 흰색 쪽으로 82% 섞어 연하게 써요. 다크 모드 처리는 정해 둔 색과 같아요.
+ */
+fun tripColorsOf(code: Int): Pair<Color, Color> {
+    if (code >= 0) return TripColors[code.mod(TripColorsLight.size)]
+    val rgb = code and 0xFFFFFF
+    val fgRgb = if (Color(tripColorCode(rgb)).luminance() > 0.55f) mixRgb(rgb, 0x000000, 0.45f) else rgb
+    val fg = Color(tripColorCode(fgRgb))
+    val bg = Color(tripColorCode(mixRgb(rgb, 0xFFFFFF, 0.82f)))
+    return brightFg(fg) to softBg(fg, bg)
+}
+
+fun Trip.colors(): Pair<Color, Color> = tripColorsOf(colorIndex)
 
 /** 화면 어디서나 여행 목록을 읽을 수 있게 (할 일 카드의 여행 표시용) */
 val LocalTrips = compositionLocalOf { emptyList<Trip>() }
@@ -433,6 +476,15 @@ class RecordsUi {
     var tripId by mutableStateOf<Long?>(null)
     var tripNew by mutableStateOf(false)
 
+    /** 일기 쓸 날 고르기 창이 처음 보여 줄 달 (null 이면 닫힘) */
+    var diaryPickMonth by mutableStateOf<YearMonth?>(null)
+
+    /** 홈 + > 일기 추가: 고른 날의 달부터 보여 줘요. 앞으로 올 날을 골라 뒀으면 이번 달부터 */
+    fun pickDiaryDay(from: LocalDate) {
+        val today = LocalDate.now()
+        diaryPickMonth = YearMonth.from(if (from.isAfter(today)) today else from)
+    }
+
     fun openDiary(date: LocalDate, emoji: String? = null, picker: Boolean = false) {
         diaryEmoji = emoji
         diaryPicker = picker
@@ -448,7 +500,7 @@ class RecordsUi {
 @Composable
 fun rememberRecordsUi(): RecordsUi = remember { RecordsUi() }
 
-/** 기록 창·새 여행 창·여행 모아보기를 화면 위에 띄워요. */
+/** 기록 창·일기 쓸 날 고르기·새 여행 창·여행 모아보기를 화면 위에 띄워요. */
 @Composable
 fun RecordsOverlays(vm: TodoViewModel, ui: RecordsUi, look: Look, sundayFirst: Boolean) {
     val trips by vm.trips.collectAsStateWithLifecycle()
@@ -458,6 +510,20 @@ fun RecordsOverlays(vm: TodoViewModel, ui: RecordsUi, look: Look, sundayFirst: B
     }
     if (ui.tripNew) {
         TripNewSheet(vm, look, sundayFirst, onCreated = { ui.openTrip(it) }, onDismiss = { ui.tripNew = false })
+    }
+    val pickMonth = ui.diaryPickMonth
+    if (pickMonth != null) {
+        DiaryDayPickerSheet(
+            vm,
+            pickMonth,
+            look,
+            sundayFirst,
+            onPick = { date ->
+                ui.diaryPickMonth = null
+                ui.openDiary(date)
+            },
+            onDismiss = { ui.diaryPickMonth = null },
+        )
     }
     val day = ui.diaryDay
     if (day != null) {
@@ -704,9 +770,52 @@ fun DiarySheet(vm: TodoViewModel, date: LocalDate, startEmoji: String?, startPic
     }
 }
 
+// ───────────────────────── 일기 쓸 날 고르기 ─────────────────────────
+
+/** 홈 + > 일기 추가: 달력에서 일기 쓸 날을 골라요. 앞으로 올 날은 고를 수 없어요 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DiaryDayPickerSheet(
+    vm: TodoViewModel,
+    start: YearMonth,
+    look: Look,
+    sundayFirst: Boolean,
+    onPick: (LocalDate) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val diaries by vm.diaries.collectAsStateWithLifecycle()
+    val today = LocalDate.now()
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = A.Card,
+        shape = RoundedCornerShape(topStart = look.sheetCorner.dp, topEnd = look.sheetCorner.dp),
+    ) {
+        Column(
+            Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp),
+        ) {
+            Text("일기 쓸 날 고르기", fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = look.text)
+            Text(
+                "오늘까지만 고를 수 있어요. 이미 일기가 있는 날을 누르면 고쳐요.",
+                fontSize = 13.sp,
+                color = look.sub,
+                modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
+            )
+            DiaryDayPickerCalendar(start, today, sundayFirst, look, diaries) { date ->
+                scope.launch { sheetState.hide() }.invokeOnCompletion { onPick(date) }
+            }
+        }
+    }
+}
+
 // ───────────────────────── 새 여행 창 ─────────────────────────
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TripNewSheet(vm: TodoViewModel, look: Look, sundayFirst: Boolean, onCreated: (Long) -> Unit, onDismiss: () -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -714,12 +823,18 @@ fun TripNewSheet(vm: TodoViewModel, look: Look, sundayFirst: Boolean, onCreated:
     var name by rememberSaveable { mutableStateOf("") }
     var startDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var endDay by rememberSaveable { mutableStateOf<Long?>(null) }
-    var color by rememberSaveable { mutableIntStateOf(0) }
+    // 색은 R G B 0~255로 직접 만들어요. 처음 색은 정해 둔 4가지를 여행 수에 따라 돌아가며
+    val trips by vm.trips.collectAsStateWithLifecycle()
+    val firstRgb = TripQuickColors[trips.size % 4]
+    var red by rememberSaveable { mutableIntStateOf((firstRgb shr 16) and 255) }
+    var green by rememberSaveable { mutableIntStateOf((firstRgb shr 8) and 255) }
+    var blue by rememberSaveable { mutableIntStateOf(firstRgb and 255) }
+    val rgb = rgbOf(red, green, blue)
     var month by rememberSaveable { mutableStateOf(YearMonth.now()) }
     val today = LocalDate.now()
     val start = startDay?.let { LocalDate.ofEpochDay(it) }
     val end = endDay?.let { LocalDate.ofEpochDay(it) }
-    val (fg, bg) = TripColors[color]
+    val (fg, bg) = tripColorsOf(tripColorCode(rgb))
     val canMake = name.isNotBlank() && start != null
 
     ModalBottomSheet(
@@ -824,14 +939,72 @@ fun TripNewSheet(vm: TodoViewModel, look: Look, sundayFirst: Boolean, onCreated:
                 }
             }
             Spacer(Modifier.height(16.dp))
-            Text("색", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = look.text)
-            Spacer(Modifier.height(8.dp))
-            ColorPicker(TripColors.map { it.first }, color, look.text) { color = it }
+            // 색 만들기: 지도 칸 색처럼 R G B 0~255
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("색 만들기", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = look.text, modifier = Modifier.weight(1f))
+                    Box(
+                        Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(Color(tripColorCode(rgb)))
+                            .border(1.dp, dk(Color(0x1F000000), Color(0x2EFFFFFF)), RoundedCornerShape(8.dp)),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(rgbHexOf(rgb), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = look.text)
+                }
+                ColorChannelRow(
+                    "R", "여행 색 빨강", Color(0xFFE03131), red,
+                    Color(tripColorCode(rgbOf(0, green, blue))), Color(tripColorCode(rgbOf(255, green, blue))),
+                    look.text, look.divider,
+                ) { red = it }
+                ColorChannelRow(
+                    "G", "여행 색 초록", Color(0xFF2F9E44), green,
+                    Color(tripColorCode(rgbOf(red, 0, blue))), Color(tripColorCode(rgbOf(red, 255, blue))),
+                    look.text, look.divider,
+                ) { green = it }
+                ColorChannelRow(
+                    "B", "여행 색 파랑", Color(0xFF1971C2), blue,
+                    Color(tripColorCode(rgbOf(red, green, 0))), Color(tripColorCode(rgbOf(red, green, 255))),
+                    look.text, look.divider,
+                ) { blue = it }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("빠른 색", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = look.sub)
+                    TripQuickColors.forEach { c ->
+                        val on = c == rgb
+                        Box(
+                            Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .clickable {
+                                    red = (c shr 16) and 255
+                                    green = (c shr 8) and 255
+                                    blue = c and 255
+                                }
+                                .semantics {
+                                    contentDescription = "빠른 색 ${rgbHexOf(c)}"
+                                    selected = on
+                                }
+                                .border(1.dp, look.divider, CircleShape)
+                                .padding(1.dp)
+                                .clip(CircleShape)
+                                .background(if (on) look.text else A.Card)
+                                .padding(3.dp)
+                                .clip(CircleShape)
+                                .background(Color(tripColorCode(c))),
+                        )
+                    }
+                }
+            }
             Spacer(Modifier.height(22.dp))
             Button(
                 onClick = {
                     val s = start ?: return@Button
-                    vm.addTrip(name, s, end ?: s, color) { id -> onCreated(id) }
+                    vm.addTrip(name, s, end ?: s, tripColorCode(rgb)) { id -> onCreated(id) }
                     scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
                 },
                 enabled = canMake,

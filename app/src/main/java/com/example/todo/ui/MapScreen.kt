@@ -784,15 +784,15 @@ private fun RegionSheet(
                     Spacer(Modifier.width(10.dp))
                     Text(hex(color), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = ml.ink)
                 }
-                ChannelRow("R", "빨강", Color(0xFFE03131), red, Color(rgb(0, green, blue)), Color(rgb(255, green, blue)), ml) {
+                ColorChannelRow("R", "빨강", Color(0xFFE03131), red, Color(rgb(0, green, blue)), Color(rgb(255, green, blue)), ml.ink, ml.line) {
                     red = it
                     photoMode = false
                 }
-                ChannelRow("G", "초록", Color(0xFF2F9E44), green, Color(rgb(red, 0, blue)), Color(rgb(red, 255, blue)), ml) {
+                ColorChannelRow("G", "초록", Color(0xFF2F9E44), green, Color(rgb(red, 0, blue)), Color(rgb(red, 255, blue)), ml.ink, ml.line) {
                     green = it
                     photoMode = false
                 }
-                ChannelRow("B", "파랑", Color(0xFF1971C2), blue, Color(rgb(red, green, 0)), Color(rgb(red, green, 255)), ml) {
+                ColorChannelRow("B", "파랑", Color(0xFF1971C2), blue, Color(rgb(red, green, 0)), Color(rgb(red, green, 255)), ml.ink, ml.line) {
                     blue = it
                     photoMode = false
                 }
@@ -1045,16 +1045,17 @@ private fun ModePill(text: String, on: Boolean, ml: MapLook, look: Look, onClick
     }
 }
 
-/** R / G / B 한 줄: 글자 + 색 막대 + 숫자 칸 (0~255) */
+/** R / G / B 한 줄: 글자 + 색 막대 + 숫자 칸 (0~255). 지도 칸 색과 여행 색 만들기에서 함께 써요 */
 @Composable
-private fun ChannelRow(
+internal fun ColorChannelRow(
     key: String,
     name: String,
     keyColor: Color,
     value: Int,
     from: Color,
     to: Color,
-    ml: MapLook,
+    ink: Color,
+    line: Color,
     onChange: (Int) -> Unit,
 ) {
     val change by rememberUpdatedState(onChange)
@@ -1121,12 +1122,12 @@ private fun ChannelRow(
             },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = ml.ink, textAlign = TextAlign.Center),
-            cursorBrush = SolidColor(ml.ink),
+            textStyle = TextStyle(fontSize = 15.sp, fontWeight = FontWeight.Bold, color = ink, textAlign = TextAlign.Center),
+            cursorBrush = SolidColor(ink),
             modifier = Modifier
                 .width(58.dp)
                 .height(36.dp)
-                .border(1.dp, ml.line, RoundedCornerShape(10.dp))
+                .border(1.dp, line, RoundedCornerShape(10.dp))
                 .semantics { contentDescription = "$name 값" },
             decorationBox = { inner ->
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp)) { inner() }

@@ -67,18 +67,20 @@ private val THEME_MODES = listOf("시스템 설정 따르기", "밝게", "어둡
 /** 설정: 흰 카드 안에 60dp 행들 */
 @Composable
 fun SettingsA(vm: TodoViewModel, modifier: Modifier = Modifier) {
-    // 하위 화면: "category" 카테고리 관리, "feedback" 의견 보내기
+    // 하위 화면: "category" 카테고리 관리, "feedback" 의견 보내기, "history" 업데이트 히스토리 지도
     var sub by rememberSaveable { mutableStateOf<String?>(null) }
     var profileOpen by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = sub != null) { sub = null }
     when (sub) {
         "category" -> CategoryManageA(vm, modifier, onBack = { sub = null })
         "feedback" -> FeedbackPage(vm, LookA, A.Bg, modifier, onBack = { sub = null })
+        "history" -> ReleaseHistoryA(modifier, onBack = { sub = null })
         else -> SettingsMainA(
             vm,
             modifier,
             onManage = { sub = "category" },
             onFeedback = { sub = "feedback" },
+            onHistory = { sub = "history" },
             onProfile = { profileOpen = true },
         )
     }
@@ -91,6 +93,7 @@ private fun SettingsMainA(
     modifier: Modifier,
     onManage: () -> Unit,
     onFeedback: () -> Unit,
+    onHistory: () -> Unit,
     onProfile: () -> Unit,
 ) {
     val name by vm.settings.profileName.collectAsStateWithLifecycle()
@@ -99,6 +102,7 @@ private fun SettingsMainA(
     val sundayFirst by vm.settings.weekStartsSunday.collectAsStateWithLifecycle()
     val doneBottom by vm.settings.completedToBottom.collectAsStateWithLifecycle()
     val scrollOnPick by vm.settings.scrollOnPick.collectAsStateWithLifecycle()
+    val showOtherDays by vm.settings.showOtherMonthDays.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
     val themeMode by vm.settings.themeMode.collectAsStateWithLifecycle()
 
@@ -215,6 +219,22 @@ private fun SettingsMainA(
                 WeekPill("일요일", sundayFirst) { vm.settings.setWeekStartsSunday(true) }
             }
             DividerA()
+            // 달력 빈칸: 첫 주·마지막 주에 비는 칸에 옆 달 날짜를 보일지
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp)) {
+                Text("달력 빈칸", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = A.Text)
+                Spacer(Modifier.height(2.dp))
+                Text("달의 첫 주·마지막 주에 비는 칸", fontSize = 13.sp, color = A.Sub)
+                Spacer(Modifier.height(4.dp))
+                Column(Modifier.selectableGroup()) {
+                    RadioRow("지난달 · 다음 달 날짜도 표시 (흐리게)", showOtherDays, A.Primary, A.Text) {
+                        vm.settings.setShowOtherMonthDays(true)
+                    }
+                    RadioRow("이번 달 날짜만 표시", !showOtherDays, A.Primary, A.Text) {
+                        vm.settings.setShowOtherMonthDays(false)
+                    }
+                }
+            }
+            DividerA()
             RowA(onClick = { vm.settings.setScrollOnPick(!scrollOnPick) }) {
                 Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
                     Text("날짜를 누르면 할 일로 내려가기", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = A.Text)
@@ -248,25 +268,18 @@ private fun SettingsMainA(
                 Text(BuildConfig.VERSION_NAME, fontSize = 15.sp, color = A.Sub)
             }
             DividerA()
-            Column(Modifier.padding(16.dp)) {
-                Text("업데이트 내역", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = A.Text)
-                ReleaseNotes.forEachIndexed { i, (version, note) ->
-                    Spacer(Modifier.height(12.dp))
-                    Row {
-                        Text(
-                            version,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (i == 0) A.Primary else A.Sub,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (i == 0) A.LightBlue else A.None.second)
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(note, fontSize = 14.sp, color = A.Text, lineHeight = 20.sp, modifier = Modifier.weight(1f))
-                    }
+            // 업데이트 내역: 누르면 히스토리 지도가 열려요
+            RowA(onClick = onHistory) {
+                Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                    Text("업데이트 내역", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = A.Text)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "지금 ${ReleaseNotes.first().version} · 버전 ${ReleaseNotes.size}개를 지도처럼 따라가 봐요",
+                        fontSize = 13.sp,
+                        color = A.Sub,
+                    )
                 }
+                Text("›", fontSize = 22.sp, color = A.Sub)
             }
         }
     }

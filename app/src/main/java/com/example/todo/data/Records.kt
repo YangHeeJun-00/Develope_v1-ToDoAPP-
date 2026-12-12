@@ -6,7 +6,7 @@ import androidx.room.PrimaryKey
 import java.time.LocalDate
 
 /**
- * 여행 하나: 이름, 시작·끝 날짜(LocalDate.toEpochDay), 색(0~3).
+ * 여행 하나: 이름, 시작·끝 날짜(LocalDate.toEpochDay), 색(0~3은 정해 둔 색, 음수는 직접 만든 0xFFRRGGBB).
  * 여행 기간의 할 일·사진·일기는 따로 옮기지 않고 날짜로 묶어서 보여 줘요.
  */
 @Entity(tableName = "trips")

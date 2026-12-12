@@ -8,14 +8,19 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,6 +31,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -33,6 +39,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
@@ -40,9 +48,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,6 +75,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.example.todo.ui.IconPaths
+import com.example.todo.ui.StrokeIcon
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDecoration
@@ -83,9 +96,7 @@ import com.example.todo.ui.HomeMonthCalendar
 import com.example.todo.ui.MonthProgress
 import com.example.todo.ui.RecordsUi
 import com.example.todo.ui.ScrollJumpButtons
-import com.example.todo.ui.TodayRecordCard
 import com.example.todo.ui.TripBanner
-import com.example.todo.ui.TripChipsRow
 import com.example.todo.ui.TripTagLine
 import com.example.todo.ui.at
 import com.example.todo.ui.INTRO_HINT
@@ -112,7 +123,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.zIndex
 import com.example.todo.ui.TodoGroup
 
-/** 홈: 파란 헤더(날짜·프로필·소개·진행 링) → 흰 달력 카드 → "할 일 N" → 카드 목록 → + 버튼. 전체가 한 번에 스크롤돼요. */
+/** 이 너비 이상이면(폴더블을 펼친 화면, 태블릿, 가로 화면) 홈을 왼쪽 달력 / 오른쪽 할 일 두 칸으로 나눠요. 폰 세로 화면은 600dp보다 좁아요. */
+private val TWO_PANE_MIN_WIDTH = 600.dp
+
+/** 홈: 파란 헤더(날짜·프로필·소개·진행 링) → 흰 달력 카드 → "할 일 N" → 카드 목록 → + 버튼. 폰에서는 전체가 한 번에 스크롤되고,
+ * 화면이 넓으면(펼친 폴더블) 왼쪽에 머리·달력, 오른쪽에 할 일 목록을 두고 칸마다 따로 스크롤돼요. */
 @Composable
 fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) {
     val selectedDate by vm.selectedDate.collectAsStateWithLifecycle()
@@ -127,8 +142,8 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
     val intro by vm.settings.profileIntro.collectAsStateWithLifecycle()
     val trips by vm.trips.collectAsStateWithLifecycle()
     val diaries by vm.diaries.collectAsStateWithLifecycle()
-    val recentEmojis by vm.settings.recentEmojis.collectAsStateWithLifecycle()
     val scrollOnPick by vm.settings.scrollOnPick.collectAsStateWithLifecycle()
+    val showOtherDays by vm.settings.showOtherMonthDays.collectAsStateWithLifecycle()
     val monthProgress by vm.monthProgress.collectAsStateWithLifecycle()
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
     // 추가 시트에 미리 골라 둘 카테고리 (FAB: 첫 카테고리, 묶음의 +: 그 카테고리)
@@ -143,11 +158,16 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
     // 달력에서 날짜를 누르면 그날 할 일 부분(여행 띠 → "할 일" 제목)이 맨 위에 오도록 내려가요.
     // 설정 > 할 일 > '날짜를 누르면 할 일로 내려가기'를 끄면 화면은 그대로예요.
     // 0: 머리, 1: 달력, 2: 여행 띠 또는 "할 일" 제목
+    // 펼친 폴더블(두 칸)에서는 목록이 늘 옆에 보이니, 그날 목록의 맨 위로만 올려요.
     val listState = rememberLazyListState()
     val listScope = rememberCoroutineScope()
+    var pickScrollsList by remember { mutableStateOf(false) }
     val pickDate: (LocalDate) -> Unit = { d ->
         vm.selectDate(d)
-        if (scrollOnPick) listScope.launch { listState.animateScrollToItem(2) }
+        when {
+            pickScrollsList -> listScope.launch { listState.animateScrollToItem(0) }
+            scrollOnPick -> listScope.launch { listState.animateScrollToItem(2) }
+        }
     }
     val openAdd = { id: Long? ->
         sheetCategoryId = id
@@ -156,191 +176,180 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
 
     // 꾹 눌러 옮기기: 끄는 동안에는 drag.order 순서로 묶음을 다시 짜서 보여 줘요
     val drag = rememberTodoDrag(listState)
-    val shownGroups = drag.order?.let { regroup(groups, it, visible) } ?: groups
+    // 카테고리 제목을 끄는 중이면 drag.groupOrder 순서로 묶음을 줄 세워요
+    val shownGroups = drag.groupOrder?.let { reorderGroups(groups, it) }
+        ?: drag.order?.let { regroup(groups, it, visible) }
+        ?: groups
     val flatOrder = shownGroups.flatMap { g -> listOf<Any>(g.key) + g.todos.map { it.id } }
     val currentOrder by rememberUpdatedState(flatOrder)
+    // 끌 수 있는 카테고리 제목 ("분류 없음"은 늘 맨 아래라 빼요)
+    val currentGroups by rememberUpdatedState(shownGroups.filter { it.category != null }.map { it.key })
     drag.onDrop = { order, movedId ->
         dropResult(order, movedId, groups)?.let { (ids, catId) -> vm.reorder(ids, movedId, catId) }
     }
+    drag.onGroupDrop = { keys ->
+        vm.reorderCategories(keys.mapNotNull { it.removePrefix("h-").toLongOrNull() })
+    }
     // 저장된 목록이 오거나 날짜를 바꾸면 DB 순서로
     LaunchedEffect(visible) { drag.clearPending() }
+    // 저장된 카테고리 순서가 오면 그 순서로
+    LaunchedEffect(categories) { drag.clearGroupPending() }
 
-    Box(modifier.fillMaxSize().background(A.Bg)) {
-        Column(Modifier.fillMaxSize()) {
-            // 상태 표시줄 자리 (스크롤해도 파랗게 유지)
-            Box(Modifier.fillMaxWidth().background(A.Header).statusBarsPadding())
-            // 아래 여백: + 버튼과 맨 위로/맨 아래로 버튼 아래까지 끝 항목을 올려 볼 수 있게
-            LazyColumn(
-                Modifier
-                    .weight(1f)
-                    .todoDragContainer(drag) { currentOrder },
-                state = listState,
-                contentPadding = PaddingValues(bottom = 188.dp),
-            ) {
-                item(key = "header") {
-                    HeaderA(today, selectedDate, dayTodos, monthProgress, name, intro, onProfile = { profileOpen = true })
-                }
-                item(key = "calendar") {
-                    Box(
-                        Modifier
-                            .overlapUp(22)
-                            .padding(horizontal = 12.dp)
-                            .shadow(6.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x402B4ACB), spotColor = Color(0x402B4ACB))
-                            .clip(RoundedCornerShape(22.dp))
-                            .background(A.Card)
-                            .padding(horizontal = 8.dp, vertical = 12.dp),
-                    ) {
-                        HomeMonthCalendar(
-                            month = shownMonth,
-                            selected = selectedDate,
-                            today = today,
-                            sundayFirst = sundayFirst,
-                            monthTodos = monthTodos,
-                            categories = categories,
-                            look = LookA,
-                            onSelect = pickDate,
-                            onMonth = vm::showMonth,
-                            todosBetween = vm::todosBetween,
-                            trips = trips,
-                            diaries = diaries,
-                            footer = {
-                                TripChipsRow(
-                                    trips = trips,
-                                    month = shownMonth,
-                                    look = LookA,
-                                    onOpen = { records.openTrip(it.id) },
-                                    onNew = { records.tripNew = true },
-                                )
-                            },
-                        )
-                    }
-                }
-                val selTrip = trips.at(selectedDate)
-                if (selTrip != null) {
-                    item(key = "trip-banner") {
-                        TripBanner(
-                            trip = selTrip,
-                            date = selectedDate,
-                            onOpen = { records.openTrip(selTrip.id) },
-                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
-                        )
-                    }
-                }
-                item(key = "title") {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 10.dp),
-                    ) {
-                        Text(
-                            if (selectedDate == today) "오늘 할 일 " else "${selectedDate.monthValue}월 ${selectedDate.dayOfMonth}일 할 일 ",
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = A.Text,
-                        )
-                        Text("${dayTodos.size}", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = A.Primary)
-                        Spacer(Modifier.weight(1f))
-                        if (dayTodos.isNotEmpty()) {
-                            // 그날 할 일을 골라 다른 날에도 똑같이 넣기
-                            Text(
-                                "복사",
-                                color = A.Primary,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier
-                                    .clip(CircleShape)
-                                    .background(A.Card)
-                                    .border(1.dp, A.Border, CircleShape)
-                                    .clickable { copyOpen = true }
-                                    .padding(horizontal = 14.dp, vertical = 6.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Text(
-                            "오늘로",
-                            color = A.Primary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .clip(CircleShape)
-                                .background(A.Card)
-                                .border(1.dp, A.Border, CircleShape)
-                                .clickable { vm.selectDate(today) }
-                                .padding(horizontal = 14.dp, vertical = 6.dp),
-                        )
-                    }
-                }
-                if (shownGroups.isEmpty()) {
-                    item(key = "empty") { EmptyA(Modifier.fillMaxWidth().padding(top = 24.dp)) }
-                }
-                shownGroups.forEachIndexed { gi, g ->
-                    val (fg, bg) = A.cat(g.category?.colorIndex)
-                    item(key = g.key) {
-                        GroupHeaderA(
-                            name = g.category?.name ?: UNCATEGORIZED,
-                            count = g.countText,
-                            fg = fg,
-                            bg = bg,
-                            onAdd = { openAdd(g.category?.id) },
-                            modifier = Modifier
-                                .animateItem()
-                                .padding(start = 16.dp, end = 16.dp, top = if (gi == 0) 0.dp else 18.dp),
-                        )
-                    }
-                    items(g.todos, key = { it.id }) { todo ->
-                        val lifted = drag.isLifted(todo.id)
-                        TodoCardA(
-                            todo = todo,
-                            lifted = lifted,
-                            subs = subtasks[todo.id].orEmpty(),
-                            color = fg,
-                            onToggle = { vm.toggleDone(todo) },
-                            onOpen = {
-                                optionsPage = null
-                                optionsId = todo.id
-                            },
-                            onToggleSub = vm::toggleSubtask,
-                            onAddSub = {
-                                optionsPage = "SUBS"
-                                optionsId = todo.id
-                            },
-                            onDelete = { vm.deleteTodo(todo) },
-                            modifier = Modifier
-                                .then(
-                                    if (lifted) {
-                                        // 끄는 카드: 다른 카드 위에, 손가락을 따라
-                                        Modifier
-                                            .zIndex(1f)
-                                            .graphicsLayer { translationY = drag.offsetOf(todo.id) }
-                                    } else {
-                                        Modifier.animateItem()
-                                    },
-                                )
-                                .padding(start = 16.dp, end = 16.dp, top = 8.dp),
-                        )
-                    }
-                }
-                item(key = "record") {
-                    TodayRecordCard(
-                        date = selectedDate,
-                        today = today,
-                        diary = diaries[selectedDate.toEpochDay()],
-                        dayTodos = dayTodos,
-                        trip = selTrip,
-                        recentEmojis = recentEmojis,
-                        look = LookA,
-                        onWrite = { emoji, picker -> records.openDiary(selectedDate, emoji, picker) },
-                        modifier = Modifier
-                            .animateItem()
-                            .padding(start = 16.dp, end = 16.dp, top = 20.dp)
-                            .shadow(3.dp, RoundedCornerShape(20.dp), ambientColor = Color(0x402B4ACB), spotColor = Color(0x402B4ACB))
-                            .clip(RoundedCornerShape(20.dp))
-                            .background(A.Card)
-                            .padding(16.dp),
+    // 캘린더 카드 (폰: 목록 안 두 번째 줄, 펼친 폴더블: 왼쪽 칸)
+    val calendarCard: @Composable () -> Unit = {
+        Box(
+            Modifier
+                .overlapUp(22)
+                .padding(horizontal = 12.dp)
+                .shadow(6.dp, RoundedCornerShape(22.dp), ambientColor = Color(0x402B4ACB), spotColor = Color(0x402B4ACB))
+                .clip(RoundedCornerShape(22.dp))
+                .background(A.Card)
+                .padding(horizontal = 8.dp, vertical = 12.dp),
+        ) {
+            HomeMonthCalendar(
+                month = shownMonth,
+                selected = selectedDate,
+                today = today,
+                sundayFirst = sundayFirst,
+                monthTodos = monthTodos,
+                categories = categories,
+                look = LookA,
+                onSelect = pickDate,
+                onMonth = vm::showMonth,
+                todosBetween = vm::todosBetween,
+                trips = trips,
+                diaries = diaries,
+                showOtherDays = showOtherDays,
+                navExtra = {
+                    AddMenuButton(
+                        onDiary = { records.pickDiaryDay(selectedDate) },
+                        onTrip = { records.tripNew = true },
                     )
-                }
+                },
+            )
+        }
+    }
+    // 여행 띠 + "할 일" 제목 + 묶음별 할 일 (폰: 달력 아래로 이어서, 펼친 폴더블: 오른쪽 칸)
+    fun LazyListScope.todoItems() {
+        val selTrip = trips.at(selectedDate)
+        if (selTrip != null) {
+            item(key = "trip-banner") {
+                TripBanner(
+                    trip = selTrip,
+                    date = selectedDate,
+                    onOpen = { records.openTrip(selTrip.id) },
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                )
             }
         }
-
+        item(key = "title") {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 10.dp),
+            ) {
+                Text(
+                    if (selectedDate == today) "오늘 할 일 " else "${selectedDate.monthValue}월 ${selectedDate.dayOfMonth}일 할 일 ",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = A.Text,
+                )
+                Text("${dayTodos.size}", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = A.Primary)
+                Spacer(Modifier.weight(1f))
+                if (dayTodos.isNotEmpty()) {
+                    // 그날 할 일을 골라 다른 날에도 똑같이 넣기
+                    Text(
+                        "복사",
+                        color = A.Primary,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .background(A.Card)
+                            .border(1.dp, A.Border, CircleShape)
+                            .clickable { copyOpen = true }
+                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                    )
+                    Spacer(Modifier.width(8.dp))
+                }
+                Text(
+                    "오늘로",
+                    color = A.Primary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(A.Card)
+                        .border(1.dp, A.Border, CircleShape)
+                        .clickable { vm.selectDate(today) }
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                )
+            }
+        }
+        if (shownGroups.isEmpty()) {
+            item(key = "empty") { EmptyA(Modifier.fillMaxWidth().padding(top = 24.dp)) }
+        }
+        shownGroups.forEachIndexed { gi, g ->
+            val (fg, bg) = A.cat(g.category?.colorIndex)
+            item(key = g.key) {
+                val liftedHead = drag.isLifted(g.key)
+                GroupHeaderA(
+                    name = g.category?.name ?: UNCATEGORIZED,
+                    count = g.countText,
+                    fg = fg,
+                    bg = bg,
+                    onAdd = { openAdd(g.category?.id) },
+                    lifted = liftedHead,
+                    modifier = Modifier
+                        .then(
+                            if (liftedHead) {
+                                // 끄는 카테고리 제목: 다른 칸 위에, 손가락을 따라
+                                Modifier
+                                    .zIndex(1f)
+                                    .graphicsLayer { translationY = drag.offsetOf(g.key) }
+                            } else {
+                                Modifier.animateItem()
+                            },
+                        )
+                        .padding(start = 16.dp, end = 16.dp, top = if (gi == 0) 0.dp else 18.dp),
+                )
+            }
+            // 이 카테고리 제목을 끄는 동안에는 할 일을 접어 둬요
+            if (drag.isFolded(g.key)) return@forEachIndexed
+            items(g.todos, key = { it.id }) { todo ->
+                val lifted = drag.isLifted(todo.id)
+                TodoCardA(
+                    todo = todo,
+                    lifted = lifted,
+                    subs = subtasks[todo.id].orEmpty(),
+                    color = fg,
+                    onToggle = { vm.toggleDone(todo) },
+                    onOpen = {
+                        optionsPage = null
+                        optionsId = todo.id
+                    },
+                    onToggleSub = vm::toggleSubtask,
+                    onAddSub = {
+                        optionsPage = "SUBS"
+                        optionsId = todo.id
+                    },
+                    modifier = Modifier
+                        .then(
+                            if (lifted) {
+                                // 끄는 카드: 다른 카드 위에, 손가락을 따라
+                                Modifier
+                                    .zIndex(1f)
+                                    .graphicsLayer { translationY = drag.offsetOf(todo.id) }
+                            } else {
+                                Modifier.animateItem()
+                            },
+                        )
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                )
+            }
+        }
+    }
+    // + 버튼과 맨 위로/맨 아래로: 할 일 목록이 있는 칸의 오른쪽 아래
+    val floatingButtons: @Composable BoxScope.() -> Unit = {
         // 오른쪽 아래 + 버튼
         Box(
             contentAlignment = Alignment.Center,
@@ -365,6 +374,70 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                 .align(Alignment.BottomEnd)
                 .padding(end = 28.dp, bottom = 92.dp),
         )
+    }
+
+    // 화면이 넓으면(폴더블을 펼치거나 태블릿·가로 화면) 왼쪽 달력 / 오른쪽 할 일 두 칸으로 나눠요
+    BoxWithConstraints(modifier.fillMaxSize().background(A.Bg)) {
+        val twoPane = maxWidth >= TWO_PANE_MIN_WIDTH
+        val leftWidth = (maxWidth * 0.46f).coerceIn(320.dp, 440.dp)
+        SideEffect { pickScrollsList = twoPane }
+        // 접거나 펼쳐서 한 칸 ↔ 두 칸이 바뀌면 목록 줄 순서가 달라지니 맨 위부터 보여 줘요 (화면 회전처럼 그대로면 위치 유지)
+        var lastTwoPane by rememberSaveable { mutableStateOf<Boolean?>(null) }
+        LaunchedEffect(twoPane) {
+            if (lastTwoPane != null && lastTwoPane != twoPane) listState.scrollToItem(0)
+            lastTwoPane = twoPane
+        }
+        Column(Modifier.fillMaxSize()) {
+            // 상태 표시줄 자리 (스크롤해도 파랗게 유지)
+            Box(Modifier.fillMaxWidth().background(A.Header).statusBarsPadding())
+            if (twoPane) {
+                Row(Modifier.weight(1f)) {
+                    // 왼쪽: 머리(이름·달성률) + 달력, 따로 스크롤
+                    Column(
+                        Modifier
+                            .width(leftWidth)
+                            .fillMaxHeight()
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = 20.dp),
+                    ) {
+                        HeaderA(today, selectedDate, dayTodos, monthProgress, name, intro, onProfile = { profileOpen = true })
+                        calendarCard()
+                    }
+                    VerticalDivider(color = A.Divider)
+                    // 오른쪽: 고른 날의 할 일 목록
+                    Box(Modifier.weight(1f).fillMaxHeight()) {
+                        LazyColumn(
+                            Modifier
+                                .fillMaxSize()
+                                .todoDragContainer(drag, { currentOrder }, { currentGroups }),
+                            state = listState,
+                            contentPadding = PaddingValues(top = 8.dp, bottom = 188.dp),
+                        ) {
+                            todoItems()
+                        }
+                        floatingButtons()
+                    }
+                }
+            } else {
+                Box(Modifier.weight(1f)) {
+                    // 아래 여백: + 버튼과 맨 위로/맨 아래로 버튼 아래까지 끝 항목을 올려 볼 수 있게
+                    LazyColumn(
+                        Modifier
+                            .fillMaxSize()
+                            .todoDragContainer(drag, { currentOrder }, { currentGroups }),
+                        state = listState,
+                        contentPadding = PaddingValues(bottom = 188.dp),
+                    ) {
+                        item(key = "header") {
+                            HeaderA(today, selectedDate, dayTodos, monthProgress, name, intro, onProfile = { profileOpen = true })
+                        }
+                        item(key = "calendar") { calendarCard() }
+                        todoItems()
+                    }
+                    floatingButtons()
+                }
+            }
+        }
     }
 
     if (sheetOpen) {
@@ -494,7 +567,7 @@ private fun HeaderA(
             what = if (isToday) "오늘" else "${selected.monthValue}월 ${selected.dayOfMonth}일",
             color = A.Yellow,
         )
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(4.dp))
         RateRing(
             done = month.done,
             total = month.total,
@@ -507,6 +580,75 @@ private fun HeaderA(
 
 private val RateMint = Color(0xFF63E6BE)
 
+/**
+ * 달 이름 옆 동그라미 + : 누르면 일기 추가 / 여행 추가.
+ * 일기는 달력이 열려 쓸 날을 고르고(오늘까지만), 여행은 날짜 상관없이 만들어요.
+ */
+@Composable
+private fun AddMenuButton(
+    onDiary: () -> Unit,
+    onTrip: () -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(if (open) A.Primary else A.LightBlue)
+                .clickable { open = true }
+                .semantics { contentDescription = "일기 추가 또는 여행 추가" },
+        ) {
+            Text("+", color = if (open) Color.White else A.Primary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+        }
+        DropdownMenu(
+            expanded = open,
+            onDismissRequest = { open = false },
+            shape = RoundedCornerShape(16.dp),
+            containerColor = A.Card,
+        ) {
+            // 일기 추가: 달력이 열려 일기 쓸 날을 골라요 (오늘까지만)
+            DropdownMenuItem(
+                leadingIcon = {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.size(32.dp).clip(CircleShape).background(A.LightBlue),
+                    ) { StrokeIcon(IconPaths.EDIT, A.Primary, size = 17.dp) }
+                },
+                text = {
+                    Column(Modifier.padding(vertical = 4.dp)) {
+                        Text("일기 추가", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = A.Text)
+                        Text("날짜를 골라 일기를 써요 (오늘까지)", fontSize = 12.sp, color = A.Sub)
+                    }
+                },
+                onClick = {
+                    open = false
+                    onDiary()
+                },
+            )
+            DropdownMenuItem(
+                leadingIcon = {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.size(32.dp).clip(CircleShape).background(A.LightBlue),
+                    ) { Text("🧳", fontSize = 15.sp) }
+                },
+                text = {
+                    Column(Modifier.padding(vertical = 4.dp)) {
+                        Text("여행 추가", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = A.Text)
+                        Text("이름과 기간을 정해 여행을 만들어요", fontSize = 12.sp, color = A.Sub)
+                    }
+                },
+                onClick = {
+                    open = false
+                    onTrip()
+                },
+            )
+        }
+    }
+}
+
 /** 달성률 동그라미 하나: 가운데 %, 아래 "오늘 2/6" 처럼 이름과 끝낸 수 / 전체 */
 @Composable
 private fun RateRing(done: Int, total: Int, label: String, what: String, color: Color) {
@@ -517,13 +659,13 @@ private fun RateRing(done: Int, total: Int, label: String, what: String, color: 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .widthIn(min = 62.dp)
+            .widthIn(min = 50.dp)
             .clearAndSetSemantics { contentDescription = spoken },
     ) {
         val track = A.RingTrack
-        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(58.dp)) {
-            Canvas(Modifier.size(58.dp)) {
-                val stroke = 7.dp.toPx()
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(46.dp)) {
+            Canvas(Modifier.size(46.dp)) {
+                val stroke = 5.5.dp.toPx()
                 val inset = stroke / 2
                 val arcSize = Size(size.width - stroke, size.height - stroke)
                 drawArc(track, 0f, 360f, false, Offset(inset, inset), arcSize, style = Stroke(stroke))
@@ -532,13 +674,13 @@ private fun RateRing(done: Int, total: Int, label: String, what: String, color: 
                     drawArc(color, -90f, 360f * progress, false, Offset(inset, inset), arcSize, style = Stroke(stroke, cap = StrokeCap.Round))
                 }
             }
-            Text(pct, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+            Text(pct, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
         }
-        Spacer(Modifier.height(4.dp))
+        Spacer(Modifier.height(3.dp))
         Text(
             "$label $done/$total",
             color = A.HeaderSub,
-            fontSize = 11.sp,
+            fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
             maxLines = 1,
             softWrap = false,
@@ -547,8 +689,8 @@ private fun RateRing(done: Int, total: Int, label: String, what: String, color: 
 }
 
 /**
- * 할 일 카드: 체크 + (★) 제목 + 하위 할 일 배지 + ✕ / 알람 / 메모 / 하위 할 일 / 인증 사진(큰 사진, 따로 한 줄).
- * 카드를 누르면 옵션 시트.
+ * 할 일 카드: 체크 + (★) 제목 + 하위 할 일 배지 / 알람 / 메모 / 하위 할 일 / 인증 사진(큰 사진, 따로 한 줄).
+ * 카드를 누르면 옵션 시트 (지우기도 옵션의 '삭제하기'에서만, 잘못 눌러 바로 지워지지 않게).
  */
 @Composable
 private fun TodoCardA(
@@ -560,7 +702,6 @@ private fun TodoCardA(
     onOpen: () -> Unit,
     onToggleSub: (Subtask) -> Unit,
     onAddSub: () -> Unit,
-    onDelete: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(16.dp)
@@ -578,7 +719,7 @@ private fun TodoCardA(
             .clip(shape)
             .background(A.Card)
             .clickable(onClick = onOpen)
-            .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.Top, modifier = Modifier.heightIn(min = 32.dp)) {
             Box(
@@ -635,19 +776,10 @@ private fun TodoCardA(
                     )
                 }
             }
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onDelete),
-            ) {
-                Text("✕", color = A.Sub, fontSize = 15.sp)
-            }
         }
         if (todo.photo != null) {
             Spacer(Modifier.height(10.dp))
-            PhotoBlock(todo.photo, Modifier.padding(start = 38.dp, end = 10.dp))
+            PhotoBlock(todo.photo, Modifier.padding(start = 38.dp))
         }
     }
 }
@@ -661,8 +793,31 @@ private fun GroupHeaderA(
     bg: Color,
     onAdd: () -> Unit,
     modifier: Modifier = Modifier,
+    lifted: Boolean = false,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.fillMaxWidth()) {
+    // 꾹 눌러 끄는 중이면 카드처럼 떠 보이게 (바탕·그림자, 조금 크게). 높이는 그대로라 목록이 흔들리지 않아요
+    val lift by animateFloatAsState(if (lifted) 1f else 0f, tween(120), label = "headLift")
+    val card = RoundedCornerShape(18.dp)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .then(
+                if (lift > 0f) {
+                    Modifier
+                        .graphicsLayer {
+                            scaleX = 1f + 0.03f * lift
+                            scaleY = 1f + 0.03f * lift
+                        }
+                        .shadow((14 * lift).dp, card, clip = false)
+                        .clip(card)
+                        .background(A.Card.copy(alpha = lift))
+                        .padding(horizontal = (6 * lift).dp)
+                } else {
+                    Modifier
+                },
+            ),
+    ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -1007,6 +1162,12 @@ private fun DetailSheetA(
 private val TodoGroup.key: String get() = "h-${category?.id ?: "none"}"
 
 /** 끄는 동안의 순서(제목 키와 할 일 id)대로 묶음을 다시 짜요. 개수(완료/전체)도 옮긴 만큼 고쳐요. */
+/** 카테고리 제목을 끄는 동안: 제목 키 순서대로 묶음을 줄 세워요 ("분류 없음"·새 묶음은 뒤에 그대로) */
+private fun reorderGroups(groups: List<TodoGroup>, keys: List<String>): List<TodoGroup> {
+    val rank = keys.withIndex().associate { (i, k) -> k to i }
+    return groups.sortedBy { rank[it.key] ?: Int.MAX_VALUE }
+}
+
 private fun regroup(groups: List<TodoGroup>, order: List<Any>, visible: List<Todo>): List<TodoGroup> {
     val byId = visible.associateBy { it.id }
     val byKey = groups.associateBy { it.key }
