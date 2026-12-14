@@ -10,6 +10,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
+import kotlin.math.pow
+import kotlin.math.roundToInt
 
 /**
  * 다크 모드인지. TodoTheme이 설정(시스템 따르기 / 밝게 / 어둡게)을 보고 정해요.
@@ -67,11 +70,64 @@ object A {
     /** 분류 없음 */
     val None: Pair<Color, Color> get() = dk(Color(0xFF6B7080), Color(0xFFA3A8BA)) to dk(Color(0xFFEEEFF4), Color(0xFF2A2E3E))
 
-    fun cat(index: Int?): Pair<Color, Color> {
-        if (index == null) return None
-        val (fg, bg) = CatLight[index.mod(CatLight.size)]
+    /**
+     * 카테고리 색 값 → (진한 글자색, 연한 배경색).
+     * 0~6 은 정해 둔 7가지 색, 음수는 색상 선택에서 고른 색 0xFFRRGGBB (1.5.3, DB 구조는 그대로).
+     * 고른 색이 밝으면 글자색만 흰 바탕에서 읽힐 만큼 어둡게 하고, 배경은 그 색을 흰색 쪽으로 85% 섞어요.
+     */
+    fun cat(code: Int?): Pair<Color, Color> {
+        if (code == null) return None
+        if (code < 0) {
+            val rgb = code and 0xFFFFFF
+            val fg = Color(catColorCode(readableOnWhite(rgb)))
+            val bg = Color(catColorCode(mixRgbInt(rgb, 0xFFFFFF, 0.85f)))
+            return brightFg(fg) to softBg(fg, bg)
+        }
+        val (fg, bg) = CatLight[code.mod(CatLight.size)]
         return brightFg(fg) to softBg(fg, bg)
     }
+
+    /** 점·색상 칸에 보이는 카테고리 색: 고른 색은 고른 그대로, 정해 둔 색은 글자색 */
+    fun catSwatch(code: Int?): Color = if (code != null && code < 0) Color(catColorCode(code)) else cat(code).first
+
+    /** 색상 선택을 열 때 처음 보일 색 (0xRRGGBB, 밝은 화면 기준) */
+    fun catRgb(code: Int): Int = if (code < 0) code and 0xFFFFFF else CatLight[code.mod(CatLight.size)].first.toArgb() and 0xFFFFFF
+}
+
+/**
+ * 카테고리에 저장하는 직접 고른 색 값: 0xFFRRGGBB.
+ * 불투명한 색은 맨 앞 비트가 켜져 있어 늘 음수라서 정해 둔 색 0~6 과 겹치지 않아요.
+ */
+fun catColorCode(rgb: Int): Int = (0xFF shl 24) or (rgb and 0xFFFFFF)
+
+/** 두 색(0xRRGGBB)을 RGB 그대로 섞어요 (t = 0 이면 a, 1 이면 b) */
+fun mixRgbInt(a: Int, b: Int, t: Float): Int {
+    fun m(shift: Int): Int {
+        val x = (a shr shift) and 255
+        val y = (b shr shift) and 255
+        return (x + (y - x) * t).roundToInt().coerceIn(0, 255)
+    }
+    return (m(16) shl 16) or (m(8) shl 8) or m(0)
+}
+
+/** 색(0xRRGGBB)의 상대 밝기 (WCAG) */
+private fun relLum(rgb: Int): Double {
+    fun ch(v: Int): Double {
+        val c = v / 255.0
+        return if (c <= 0.03928) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+    }
+    return 0.2126 * ch((rgb shr 16) and 255) + 0.7152 * ch((rgb shr 8) and 255) + 0.0722 * ch(rgb and 255)
+}
+
+/** 흰 바탕과의 대비가 4.5 이상이 될 때까지 검정을 5%씩 섞어 어둡게 (미리보기와 같은 계산) */
+private fun readableOnWhite(rgb: Int): Int {
+    var step = 0
+    var f = rgb
+    while (1.05 / (relLum(f) + 0.05) < 4.5 && step < 18) {
+        step++
+        f = mixRgbInt(rgb, 0x000000, step * 0.05f)
+    }
+    return f
 }
 
 /** 삭제 버튼 글자색 */
@@ -117,7 +173,7 @@ val LookA: Look
 
 val CurrentLook: Look get() = LookA
 
-/** 카테고리 색은 7가지 */
+/** 정해 둔 카테고리 색은 7가지 (그 밖의 색은 색상 선택에서 골라 0xFFRRGGBB 로 저장) */
 const val CATEGORY_COLOR_COUNT = 7
 
 private val LightScheme = lightColorScheme(

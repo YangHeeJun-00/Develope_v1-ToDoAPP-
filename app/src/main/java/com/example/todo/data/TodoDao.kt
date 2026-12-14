@@ -107,6 +107,10 @@ interface TodoDao {
     @Insert
     suspend fun insertCategory(category: Category)
 
+    /** 카테고리 이름·색 고치기 (할 일은 id로 이어져 있어서 그대로 따라가요) */
+    @Query("UPDATE categories SET name = :name, colorIndex = :colorIndex WHERE id = :id")
+    suspend fun updateCategory(id: Long, name: String, colorIndex: Int)
+
     @Query("DELETE FROM categories WHERE id = :id")
     suspend fun deleteCategoryRow(id: Long)
 

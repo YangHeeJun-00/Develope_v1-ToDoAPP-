@@ -392,6 +392,16 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { dao.insertCategory(Category(name = trimmed, colorIndex = colorIndex)) }
     }
 
+    /** 카테고리 이름·색 고치기. 같은 이름이 이미 있으면 그대로 둬요 */
+    fun updateCategory(category: Category, name: String, colorCode: Int) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            val clash = dao.getCategories().first().any { it.id != category.id && it.name == trimmed }
+            if (!clash) dao.updateCategory(category.id, trimmed, colorCode)
+        }
+    }
+
     fun deleteCategory(category: Category) {
         viewModelScope.launch { dao.deleteCategory(category.id) }
     }

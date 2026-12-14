@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -25,20 +26,27 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -51,7 +59,7 @@ import com.example.todo.ui.INTRO_HINT
 import com.example.todo.ui.NAME_HINT
 import com.example.todo.ui.ProfileSheet
 import com.example.todo.ui.theme.LookA
-import com.example.todo.ui.ColorPicker
+import com.example.todo.ui.ColorPickerSheet
 import com.example.todo.ui.DeleteCategoryDialog
 import com.example.todo.ui.HintField
 import com.example.todo.ui.RadioRow
@@ -60,6 +68,9 @@ import com.example.todo.ui.ReleaseNotes
 import com.example.todo.ui.TodoViewModel
 import com.example.todo.ui.theme.A
 import com.example.todo.ui.theme.CATEGORY_COLOR_COUNT
+import com.example.todo.ui.theme.DangerRed
+import com.example.todo.ui.theme.catColorCode
+import kotlinx.coroutines.launch
 
 /** 화면 모드 고르기: 0 시스템 설정 따르기, 1 밝게, 2 어둡게 */
 private val THEME_MODES = listOf("시스템 설정 따르기", "밝게", "어둡게")
@@ -291,13 +302,17 @@ private fun CategoryManageA(vm: TodoViewModel, modifier: Modifier, onBack: () ->
     val categories by vm.categories.collectAsStateWithLifecycle()
     val counts by vm.categoryCounts.collectAsStateWithLifecycle()
     var name by rememberSaveable { mutableStateOf("") }
-    var colorIndex by rememberSaveable { mutableStateOf(4) }
+    // 새 카테고리 색: 0~6 정해 둔 색, 음수는 색상 선택에서 고른 색 0xFFRRGGBB
+    var colorCode by rememberSaveable { mutableIntStateOf(4) }
+    var newPicking by rememberSaveable { mutableStateOf(false) }
     var pendingDelete by rememberSaveable { mutableStateOf<Long?>(null) }
+    var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
     val add = {
         if (name.isNotBlank()) {
-            vm.addCategory(name, colorIndex)
+            vm.addCategory(name, colorCode)
             name = ""
-            colorIndex = (colorIndex + 1) % CATEGORY_COLOR_COUNT
+            // 정해 둔 색이었으면 다음 색으로, 직접 고른 색이면 그대로
+            if (colorCode >= 0) colorCode = (colorCode + 1) % CATEGORY_COLOR_COUNT
         }
     }
 
@@ -329,11 +344,22 @@ private fun CategoryManageA(vm: TodoViewModel, modifier: Modifier, onBack: () ->
             categories.forEachIndexed { i, c ->
                 if (i > 0) DividerA()
                 val count = counts[c.id] ?: 0
-                RowA {
-                    ColorDot(A.cat(c.colorIndex).first, 12.dp)
+                // 줄을 누르면 이름·색 고치기 (1.5.3)
+                RowA(onClick = { editingId = c.id }) {
+                    ColorDot(A.catSwatch(c.colorIndex), 12.dp)
                     Spacer(Modifier.width(12.dp))
-                    Text(c.name, Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = A.Text)
+                    Text(
+                        c.name,
+                        Modifier.weight(1f),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = A.Text,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                     Text("할 일 ${count}개", fontSize = 13.sp, color = A.Sub)
+                    Spacer(Modifier.width(6.dp))
+                    Text("›", fontSize = 20.sp, color = A.Sub)
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
@@ -364,7 +390,7 @@ private fun CategoryManageA(vm: TodoViewModel, modifier: Modifier, onBack: () ->
                         .padding(horizontal = 16.dp, vertical = 14.dp),
                 )
                 Spacer(Modifier.height(14.dp))
-                ColorPicker(A.Cat.map { it.first }, colorIndex, A.Text) { colorIndex = it }
+                ColorRowA(A.catSwatch(colorCode)) { newPicking = true }
                 Spacer(Modifier.height(16.dp))
                 Button(
                     onClick = { add() },
@@ -383,6 +409,28 @@ private fun CategoryManageA(vm: TodoViewModel, modifier: Modifier, onBack: () ->
         }
     }
 
+    if (newPicking) {
+        val startRgb = A.catRgb(colorCode)
+        ColorPickerSheet(
+            initialRgb = startRgb,
+            onDismiss = { newPicking = false },
+            onPick = { rgb ->
+                if (rgb != startRgb) colorCode = catColorCode(rgb)
+                newPicking = false
+            },
+        )
+    }
+
+    val editing: Category? = categories.firstOrNull { it.id == editingId }
+    if (editing != null) {
+        CategoryEditSheet(
+            category = editing,
+            categories = categories,
+            onDismiss = { editingId = null },
+            onSave = { newName, code -> vm.updateCategory(editing, newName, code) },
+        )
+    }
+
     val target: Category? = categories.firstOrNull { it.id == pendingDelete }
     if (target != null) {
         DeleteCategoryDialog(
@@ -394,6 +442,145 @@ private fun CategoryManageA(vm: TodoViewModel, modifier: Modifier, onBack: () ->
                 pendingDelete = null
             },
             onDismiss = { pendingDelete = null },
+        )
+    }
+}
+
+/** 색상 칸: "색상  ●  ›", 누르면 색상 선택이 열려요 */
+@Composable
+private fun ColorRowA(color: Color, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(shape)
+            .background(A.Bg)
+            .border(1.5.dp, A.Border, shape)
+            .clickable(onClickLabel = "색상 바꾸기", role = Role.Button, onClick = onClick)
+            .padding(start = 16.dp, end = 12.dp),
+    ) {
+        Text("색상", Modifier.weight(1f), fontSize = 16.sp, color = A.Text)
+        Box(
+            Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(color)
+                .border(1.dp, Color.Black.copy(alpha = 0.10f), CircleShape),
+        )
+        Spacer(Modifier.width(8.dp))
+        Text("›", fontSize = 22.sp, color = A.Sub)
+    }
+}
+
+/**
+ * 카테고리 수정 (1.5.3): 이름 칸 + 색상 칸 + 저장.
+ * 할 일은 카테고리 id로 이어져 있어서 이름을 바꿔도 그대로 따라가요.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CategoryEditSheet(
+    category: Category,
+    categories: List<Category>,
+    onDismiss: () -> Unit,
+    onSave: (String, Int) -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    var name by rememberSaveable(category.id) { mutableStateOf(category.name) }
+    var code by rememberSaveable(category.id) { mutableIntStateOf(category.colorIndex) }
+    var picking by rememberSaveable { mutableStateOf(false) }
+    val trimmed = name.trim()
+    val dup = categories.any { it.id != category.id && it.name == trimmed }
+    val ok = trimmed.isNotEmpty() && !dup
+    val save = {
+        if (ok) {
+            onSave(trimmed, code)
+            scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = A.Card,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    ) {
+        Column(
+            Modifier
+                .padding(start = 20.dp, end = 20.dp, bottom = 20.dp)
+                .navigationBarsPadding(),
+        ) {
+            Text("카테고리 수정", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = A.Text)
+            Spacer(Modifier.height(16.dp))
+            Text("이름", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = A.Sub)
+            Spacer(Modifier.height(6.dp))
+            HintField(
+                value = name,
+                onValueChange = { name = it.replace("\n", " ").take(20) },
+                hint = "카테고리 이름",
+                textColor = A.Text,
+                hintColor = A.Sub,
+                cursorColor = A.Primary,
+                onDone = { save() },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(A.Bg)
+                    .border(2.dp, A.Primary, RoundedCornerShape(14.dp))
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            )
+            if (dup) {
+                Spacer(Modifier.height(6.dp))
+                Text("같은 이름의 카테고리가 이미 있어요", fontSize = 13.sp, color = DangerRed, modifier = Modifier.padding(start = 4.dp))
+            }
+            Spacer(Modifier.height(14.dp))
+            ColorRowA(A.catSwatch(code)) { picking = true }
+            Spacer(Modifier.height(12.dp))
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp)) {
+                Text("미리 보기", fontSize = 13.sp, color = A.Sub)
+                Spacer(Modifier.width(8.dp))
+                val (fg, bg) = A.cat(code)
+                Text(
+                    trimmed.ifEmpty { "이름" },
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = fg,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(bg)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
+            Spacer(Modifier.height(20.dp))
+            Button(
+                onClick = { save() },
+                enabled = ok,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = A.Primary,
+                    disabledContainerColor = A.Primary.copy(alpha = 0.35f),
+                    disabledContentColor = Color.White,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+            ) { Text("저장", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+        }
+    }
+
+    if (picking) {
+        val startRgb = A.catRgb(code)
+        ColorPickerSheet(
+            initialRgb = startRgb,
+            onDismiss = { picking = false },
+            onPick = { rgb ->
+                if (rgb != startRgb) code = catColorCode(rgb)
+                picking = false
+            },
         )
     }
 }
