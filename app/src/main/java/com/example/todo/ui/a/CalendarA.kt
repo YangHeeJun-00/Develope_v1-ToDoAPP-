@@ -58,6 +58,12 @@ import com.example.todo.ui.HintField
 import com.example.todo.ui.TodoOptionsSheet
 import com.example.todo.ui.TodoViewModel
 import com.example.todo.ui.koDayFull
+import com.example.todo.ui.koDayShort
+import com.example.todo.ui.weekStartOf
+import com.example.todo.ui.theme.SatBlue
+import com.example.todo.ui.theme.SunRed
+import androidx.compose.foundation.layout.fillMaxHeight
+import java.time.DayOfWeek
 import com.example.todo.ui.theme.A
 import com.example.todo.ui.theme.DangerRed
 import com.example.todo.ui.theme.LookA
@@ -83,6 +89,7 @@ private const val SLOT_MINUTES = 50
  * 시각(알람)이 있는 할 일은 그 시각 칸에, 시각이 없는 할 일은 맨 위 "시간 없음"에 모여요.
  * 빈 시간 칸을 누르면 그 시각으로 할 일을 추가하고, 할 일을 누르면 홈과 같은 옵션이 열려요.
  * 넘긴 날짜는 홈의 고른 날짜와 같이 움직여요.
+ * 화면이 넓으면(폴드를 펼친 화면) 일주일(7칸)을 나란히 보여 주고, 옆으로 밀면 한 주씩 넘어가요.
  */
 @Composable
 fun CalendarA(vm: TodoViewModel, modifier: Modifier = Modifier) {
@@ -91,95 +98,26 @@ fun CalendarA(vm: TodoViewModel, modifier: Modifier = Modifier) {
     val dayTodos by vm.dayTodos.collectAsStateWithLifecycle()
     val subtasks by vm.daySubtasks.collectAsStateWithLifecycle()
     val sundayFirst by vm.settings.weekStartsSunday.collectAsStateWithLifecycle()
-    // 처음 열 때 고른 날짜를 가운데 쪽으로
-    val base = remember { selected }
-    fun dateOf(page: Int): LocalDate = base.plusDays((page - CENTER).toLong())
-    fun pageOf(date: LocalDate): Int = (CENTER + ChronoUnit.DAYS.between(base, date)).toInt().coerceIn(0, PAGE_COUNT - 1)
-    val pager = rememberPagerState(initialPage = CENTER) { PAGE_COUNT }
-    val scope = rememberCoroutineScope()
-    val today = LocalDate.now()
-
-    // 넘긴 날을 고른 날짜로 (홈과 같이)
-    LaunchedEffect(pager.settledPage) {
-        val d = dateOf(pager.settledPage)
-        if (d != vm.selectedDate.value) vm.selectDate(d)
-    }
-    // 다른 곳에서 날짜가 바뀌면 그 쪽으로
-    LaunchedEffect(selected) {
-        val p = pageOf(selected)
-        if (p != pager.settledPage && !pager.isScrollInProgress) pager.scrollToPage(p)
-    }
-
     var optionsId by rememberSaveable { mutableStateOf<Long?>(null) }
     var detailId by rememberSaveable { mutableStateOf<Long?>(null) }
     // 시간 칸을 눌러 추가: 날짜(epochDay)와 시(0~23)
     var addDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var addHour by rememberSaveable { mutableStateOf(9) }
+    val onOpen = { date: LocalDate, t: Todo ->
+        if (date != vm.selectedDate.value) vm.selectDate(date)
+        optionsId = t.id
+    }
+    val onAddAt = { date: LocalDate, hour: Int ->
+        addDay = date.toEpochDay()
+        addHour = hour
+    }
 
-    Column(modifier.fillMaxSize().background(A.Bg)) {
-        // 파란 머리: ‹ 12월 15일 월요일 › + 오늘
-        val shown = dateOf(pager.currentPage)
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(A.Header)
-                .statusBarsPadding()
-                .padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
-        ) {
-            ArrowButton("‹", "전날") { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } }
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    "${shown.year}년",
-                    color = A.HeaderSub,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    "${shown.monthValue}월 ${shown.dayOfMonth}일 ${shown.koDayFull()}",
-                    color = Color.White,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                )
-            }
-            ArrowButton("›", "다음 날") { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } }
-            Spacer(Modifier.width(6.dp))
-            Text(
-                "오늘",
-                color = if (shown == today) A.HeaderSub else Color.White,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape)
-                    .clickable { scope.launch { pager.animateScrollToPage(pageOf(today)) } }
-                    .padding(horizontal = 14.dp, vertical = 6.dp),
-            )
-        }
-
-        HorizontalPager(
-            state = pager,
-            beyondViewportPageCount = 1,
-            key = { it },
-            modifier = Modifier.weight(1f),
-        ) { page ->
-            val date = dateOf(page)
-            val todos by remember(date) { vm.todosIn(date, date) }.collectAsState(initial = emptyList())
-            DayTimeline(
-                date = date,
-                today = today,
-                todos = todos.sortedWith(compareBy<Todo>({ it.alarmMinute ?: -1 }, { it.position })),
-                categories = categories,
-                onToggle = vm::toggleDone,
-                onOpen = { t ->
-                    if (date != vm.selectedDate.value) vm.selectDate(date)
-                    optionsId = t.id
-                },
-                onAddAt = { hour ->
-                    addDay = date.toEpochDay()
-                    addHour = hour
-                },
-            )
+    // 화면이 넓으면(폴드를 펼친 화면, 태블릿) 일주일, 좁으면 하루
+    BoxWithConstraints(modifier.fillMaxSize().background(A.Bg)) {
+        if (maxWidth >= WEEK_MIN_WIDTH) {
+            WeekPager(vm, selected, categories, sundayFirst, onOpen, onAddAt)
+        } else {
+            DayPager(vm, selected, categories, onOpen, onAddAt)
         }
     }
 
@@ -217,6 +155,370 @@ fun CalendarA(vm: TodoViewModel, modifier: Modifier = Modifier) {
             onAdd = { title, cat -> vm.addTodoAt(LocalDate.ofEpochDay(day), title, cat, addHour * 60) },
             onDismiss = { addDay = null },
         )
+    }
+}
+
+/** 이 너비 이상이면(폴드를 펼친 화면, 태블릿) 캘린더를 일주일로 보여 줘요 */
+private val WEEK_MIN_WIDTH = 600.dp
+
+/** 캘린더 머리: ‹ 제목 › + 오늘 */
+@Composable
+private fun CalHeader(
+    sub: String,
+    title: String,
+    atToday: Boolean,
+    prevLabel: String,
+    nextLabel: String,
+    onPrev: () -> Unit,
+    onNext: () -> Unit,
+    onToday: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(A.Header)
+            .statusBarsPadding()
+            .padding(start = 8.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
+    ) {
+        ArrowButton("‹", prevLabel, onPrev)
+        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(sub, color = A.HeaderSub, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+        }
+        ArrowButton("›", nextLabel, onNext)
+        Spacer(Modifier.width(6.dp))
+        Text(
+            "오늘",
+            color = if (atToday) A.HeaderSub else Color.White,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier
+                .clip(CircleShape)
+                .border(1.dp, Color.White.copy(alpha = 0.5f), CircleShape)
+                .clickable(onClick = onToday)
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+        )
+    }
+}
+
+/** 폰: 하루씩 옆으로 넘기기 */
+@Composable
+private fun DayPager(
+    vm: TodoViewModel,
+    selected: LocalDate,
+    categories: List<Category>,
+    onOpen: (LocalDate, Todo) -> Unit,
+    onAddAt: (LocalDate, Int) -> Unit,
+) {
+    // 처음 열 때 고른 날짜를 가운데 쪽으로
+    val base = remember { selected }
+    fun dateOf(page: Int): LocalDate = base.plusDays((page - CENTER).toLong())
+    fun pageOf(date: LocalDate): Int = (CENTER + ChronoUnit.DAYS.between(base, date)).toInt().coerceIn(0, PAGE_COUNT - 1)
+    val pager = rememberPagerState(initialPage = pageOf(selected)) { PAGE_COUNT }
+    val scope = rememberCoroutineScope()
+    val today = LocalDate.now()
+
+    // 넘긴 날을 고른 날짜로 (홈과 같이)
+    LaunchedEffect(pager.settledPage) {
+        val d = dateOf(pager.settledPage)
+        if (d != vm.selectedDate.value) vm.selectDate(d)
+    }
+    // 다른 곳에서 날짜가 바뀌면 그 쪽으로
+    LaunchedEffect(selected) {
+        val p = pageOf(selected)
+        if (p != pager.settledPage && !pager.isScrollInProgress) pager.scrollToPage(p)
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        val shown = dateOf(pager.currentPage)
+        CalHeader(
+            sub = "${shown.year}년",
+            title = "${shown.monthValue}월 ${shown.dayOfMonth}일 ${shown.koDayFull()}",
+            atToday = shown == today,
+            prevLabel = "전날",
+            nextLabel = "다음 날",
+            onPrev = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } },
+            onNext = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
+            onToday = { scope.launch { pager.animateScrollToPage(pageOf(today)) } },
+        )
+        HorizontalPager(
+            state = pager,
+            beyondViewportPageCount = 1,
+            key = { it },
+            modifier = Modifier.weight(1f),
+        ) { page ->
+            val date = dateOf(page)
+            val todos by remember(date) { vm.todosIn(date, date) }.collectAsState(initial = emptyList())
+            DayTimeline(
+                date = date,
+                today = today,
+                todos = todos.sortedWith(compareBy<Todo>({ it.alarmMinute ?: -1 }, { it.position })),
+                categories = categories,
+                onToggle = vm::toggleDone,
+                onOpen = { t -> onOpen(date, t) },
+                onAddAt = { hour -> onAddAt(date, hour) },
+            )
+        }
+    }
+}
+
+/** 펼친 폴드: 한 주(7일)씩 옆으로 넘기기 */
+@Composable
+private fun WeekPager(
+    vm: TodoViewModel,
+    selected: LocalDate,
+    categories: List<Category>,
+    sundayFirst: Boolean,
+    onOpen: (LocalDate, Todo) -> Unit,
+    onAddAt: (LocalDate, Int) -> Unit,
+) {
+    val base = remember(sundayFirst) { weekStartOf(selected, sundayFirst) }
+    fun weekOf(page: Int): LocalDate = base.plusWeeks((page - CENTER).toLong())
+    fun pageOf(date: LocalDate): Int =
+        (CENTER + ChronoUnit.WEEKS.between(base, weekStartOf(date, sundayFirst))).toInt().coerceIn(0, PAGE_COUNT - 1)
+    val pager = rememberPagerState(initialPage = pageOf(selected)) { PAGE_COUNT }
+    val scope = rememberCoroutineScope()
+    val today = LocalDate.now()
+
+    // 넘긴 주에 고른 날이 없으면 그 주의 같은 요일로 (홈과 같이)
+    LaunchedEffect(pager.settledPage) {
+        val start = weekOf(pager.settledPage)
+        val cur = vm.selectedDate.value
+        if (cur < start || cur > start.plusDays(6)) {
+            val offset = ChronoUnit.DAYS.between(weekStartOf(cur, sundayFirst), cur)
+            vm.selectDate(start.plusDays(offset))
+        }
+    }
+    LaunchedEffect(selected) {
+        val p = pageOf(selected)
+        if (p != pager.settledPage && !pager.isScrollInProgress) pager.scrollToPage(p)
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        val start = weekOf(pager.currentPage)
+        val end = start.plusDays(6)
+        CalHeader(
+            sub = "${start.year}년",
+            title = if (start.month == end.month) {
+                "${start.monthValue}월 ${start.dayOfMonth}일 – ${end.dayOfMonth}일"
+            } else {
+                "${start.monthValue}월 ${start.dayOfMonth}일 – ${end.monthValue}월 ${end.dayOfMonth}일"
+            },
+            atToday = today >= start && today <= end,
+            prevLabel = "지난주",
+            nextLabel = "다음 주",
+            onPrev = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } },
+            onNext = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
+            onToday = {
+                vm.selectDate(today)
+                scope.launch { pager.animateScrollToPage(pageOf(today)) }
+            },
+        )
+        HorizontalPager(
+            state = pager,
+            beyondViewportPageCount = 1,
+            key = { it },
+            modifier = Modifier.weight(1f),
+        ) { page ->
+            val weekStart = weekOf(page)
+            val byDay by remember(weekStart) { vm.todosBetween(weekStart, weekStart.plusDays(6)) }
+                .collectAsState(initial = emptyMap())
+            WeekGrid(
+                start = weekStart,
+                today = today,
+                selected = selected,
+                byDay = byDay,
+                categories = categories,
+                onPick = vm::selectDate,
+                onToggle = vm::toggleDone,
+                onOpen = onOpen,
+                onAddAt = onAddAt,
+            )
+        }
+    }
+}
+
+/** 한 주: 위에 요일·날짜 줄, 그 아래 "시간 없음" 줄과 0시~24시 시간표 (7칸, 위아래로 스크롤) */
+@Composable
+private fun WeekGrid(
+    start: LocalDate,
+    today: LocalDate,
+    selected: LocalDate,
+    byDay: Map<LocalDate, List<Todo>>,
+    categories: List<Category>,
+    onPick: (LocalDate) -> Unit,
+    onToggle: (Todo) -> Unit,
+    onOpen: (LocalDate, Todo) -> Unit,
+    onAddAt: (LocalDate, Int) -> Unit,
+) {
+    val days = (0L..6L).map { start.plusDays(it) }
+    val labelWidth = 48.dp
+    val scroll = rememberScrollState()
+    val density = LocalDensity.current
+    fun colorOf(t: Todo): Pair<Color, Color> = A.cat(categories.firstOrNull { it.id == t.categoryId }?.colorIndex)
+    LaunchedEffect(start) {
+        delay(30)
+        val hour = if (today in days) (LocalTime.now().hour - 1).coerceIn(0, 23) else 8
+        scroll.scrollTo(with(density) { (HOUR_HEIGHT * hour).roundToPx() })
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        // 요일·날짜 (누르면 그날을 골라요)
+        Row(Modifier.fillMaxWidth().background(A.Card).padding(start = labelWidth, top = 8.dp, bottom = 8.dp)) {
+            days.forEach { d ->
+                val isToday = d == today
+                val isSel = d == selected
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onPick(d) }
+                        .padding(vertical = 4.dp),
+                ) {
+                    Text(
+                        d.koDayShort(),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = when (d.dayOfWeek) {
+                            DayOfWeek.SUNDAY -> SunRed
+                            DayOfWeek.SATURDAY -> SatBlue
+                            else -> A.Sub
+                        },
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .background(if (isToday) A.Primary else Color.Transparent)
+                            .border(if (isSel && !isToday) 2.dp else 0.dp, if (isSel && !isToday) A.Primary else Color.Transparent, CircleShape),
+                    ) {
+                        Text(
+                            "${d.dayOfMonth}",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (isToday) Color.White else A.Text,
+                        )
+                    }
+                }
+            }
+        }
+        Box(Modifier.fillMaxWidth().height(1.dp).background(A.Divider))
+
+        Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+            // 시간 없음: 날마다 할 일 이름 칩
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 8.dp)) {
+                Text(
+                    "시간\n없음",
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    color = A.Sub,
+                    modifier = Modifier.width(labelWidth).padding(start = 8.dp),
+                )
+                days.forEach { d ->
+                    val untimed = byDay[d].orEmpty().filter { it.alarmMinute == null }.sortedBy { it.position }
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.weight(1f).padding(horizontal = 2.dp),
+                    ) {
+                        untimed.forEach { t ->
+                            val (fg, bg) = colorOf(t)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(bg)
+                                    .clickable { onOpen(d, t) }
+                                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                            ) {
+                                CheckDot(t.isDone, fg, 14.dp) { onToggle(t) }
+                                Spacer(Modifier.width(4.dp))
+                                Text(t.title, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = A.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(A.Divider))
+
+            // 0시 ~ 24시
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(HOUR_HEIGHT * 24 + 24.dp)
+                    .padding(top = 12.dp),
+            ) {
+                Box(Modifier.width(labelWidth).fillMaxHeight()) {
+                    for (h in 0..24) {
+                        Text(
+                            hourLabel(h),
+                            fontSize = 11.sp,
+                            color = A.Sub,
+                            modifier = Modifier.offset(y = HOUR_HEIGHT * h - 8.dp).padding(start = 8.dp),
+                        )
+                    }
+                }
+                days.forEach { d ->
+                    BoxWithConstraints(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .background(if (d == selected) A.LightBlue.copy(alpha = 0.35f) else Color.Transparent),
+                    ) {
+                        val lane = maxWidth - 4.dp
+                        // 왼쪽 세로 줄
+                        Box(Modifier.width(1.dp).height(HOUR_HEIGHT * 24).background(A.Divider))
+                        for (h in 0..24) {
+                            Box(Modifier.offset(y = HOUR_HEIGHT * h).fillMaxWidth().height(1.dp).background(A.Divider))
+                            if (h < 24) {
+                                Box(
+                                    Modifier
+                                        .offset(y = HOUR_HEIGHT * h)
+                                        .fillMaxWidth()
+                                        .height(HOUR_HEIGHT)
+                                        .clickable { onAddAt(d, h) }
+                                        .semantics { contentDescription = "${d.monthValue}월 ${d.dayOfMonth}일 ${hourLabel(h)}에 할 일 추가" },
+                                )
+                            }
+                        }
+                        val timed = byDay[d].orEmpty().filter { it.alarmMinute != null }
+                        layoutSlots(timed).forEach { (t, col, cols) ->
+                            val minute = t.alarmMinute ?: 0
+                            val (fg, bg) = colorOf(t)
+                            val w = (lane - 2.dp * (cols - 1)) / cols
+                            Column(
+                                modifier = Modifier
+                                    .offset(x = 2.dp + (w + 2.dp) * col, y = HOUR_HEIGHT * (minute / 60f) + 1.dp)
+                                    .width(w)
+                                    .height(HOUR_HEIGHT * (SLOT_MINUTES / 60f) - 2.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(bg)
+                                    .border(1.dp, fg.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                                    .clickable { onOpen(d, t) }
+                                    .padding(horizontal = 4.dp, vertical = 3.dp),
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    CheckDot(t.isDone, fg, 14.dp) { onToggle(t) }
+                                    Spacer(Modifier.width(3.dp))
+                                    Text(t.alarmText().orEmpty(), fontSize = 10.sp, color = fg, maxLines = 1)
+                                }
+                                Text(t.title, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = A.Text, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 13.sp)
+                            }
+                        }
+                        if (d == today) {
+                            val now = LocalTime.now()
+                            val y = HOUR_HEIGHT * ((now.hour * 60 + now.minute) / 60f)
+                            Box(Modifier.offset(y = y - 1.dp).fillMaxWidth().height(2.dp).background(DangerRed))
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
     }
 }
 
