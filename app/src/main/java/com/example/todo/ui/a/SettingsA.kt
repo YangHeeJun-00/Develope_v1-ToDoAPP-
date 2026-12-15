@@ -130,6 +130,7 @@ private fun SettingsMainA(
     onProfile: () -> Unit,
 ) {
     val reminders by vm.settings.reminders.collectAsStateWithLifecycle()
+    val calendarShowsTodos by vm.settings.calendarShowsTodos.collectAsStateWithLifecycle()
     val name by vm.settings.profileName.collectAsStateWithLifecycle()
     val intro by vm.settings.profileIntro.collectAsStateWithLifecycle()
     val hideCompleted by vm.settings.hideCompleted.collectAsStateWithLifecycle()
@@ -196,6 +197,18 @@ private fun SettingsMainA(
             }
             DividerA()
             BackupRowsA()
+        }
+
+        SectionLabel("알림")
+        CardA {
+            // 리마인더: 정한 시각마다 매일 남은 할 일을 알려 줘요 (개수 제한 없음)
+            RowA(onClick = onReminder) {
+                Text("리마인더", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = A.Text)
+                val on = reminders.count { it.enabled }
+                Text(if (reminders.isEmpty()) "꺼짐" else "${on}개 켜짐", fontSize = 14.sp, color = A.Sub)
+                Spacer(Modifier.width(6.dp))
+                Text("›", fontSize = 22.sp, color = A.Sub)
+            }
         }
 
         SectionLabel("화면")
@@ -290,17 +303,34 @@ private fun SettingsMainA(
                     ),
                 )
             }
-        }
-
-        SectionLabel("알림")
-        CardA {
-            // 리마인더: 정한 시각마다 매일 남은 할 일을 알려 줘요 (개수 제한 없음)
-            RowA(onClick = onReminder) {
-                Text("리마인더", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = A.Text)
-                val on = reminders.count { it.enabled }
-                Text(if (reminders.isEmpty()) "꺼짐" else "${on}개 켜짐", fontSize = 14.sp, color = A.Sub)
-                Spacer(Modifier.width(6.dp))
-                Text("›", fontSize = 22.sp, color = A.Sub)
+            DividerA()
+            // 캘린더를 홈 할 일과 같이 쓸지, 캘린더 전용 일정으로 따로 쓸지
+            RowA(onClick = { vm.settings.setCalendarShowsTodos(!calendarShowsTodos) }) {
+                Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                    Text("캘린더에 할 일 목록 보여 주기", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = A.Text)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        if (calendarShowsTodos) {
+                            "켜짐: 캘린더에 홈의 할 일이 그대로 보여요"
+                        } else {
+                            "꺼짐: 캘린더는 할 일과 따로, 캘린더에서 추가한 일정만 보여요"
+                        },
+                        fontSize = 13.sp,
+                        color = A.Sub,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Switch(
+                    checked = calendarShowsTodos,
+                    onCheckedChange = vm.settings::setCalendarShowsTodos,
+                    colors = SwitchDefaults.colors(
+                        checkedTrackColor = A.Primary,
+                        checkedThumbColor = Color.White,
+                        uncheckedTrackColor = A.Divider,
+                        uncheckedThumbColor = Color.White,
+                        uncheckedBorderColor = Color.Transparent,
+                    ),
+                )
             }
         }
 

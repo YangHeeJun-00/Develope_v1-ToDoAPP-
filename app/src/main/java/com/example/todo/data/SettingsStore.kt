@@ -44,6 +44,15 @@ class SettingsStore private constructor(context: Context) {
         prefs.edit().putString(KEY_CATEGORY_ORDER, ids.joinToString(",")).apply()
     }
 
+    /** 캘린더에 홈 할 일 목록을 그대로 보여 줄지 (기본: 따로 씀 → 캘린더 전용 일정만) */
+    private val _calendarShowsTodos = MutableStateFlow(prefs.getBoolean(KEY_CALENDAR_TODOS, false))
+    val calendarShowsTodos: StateFlow<Boolean> = _calendarShowsTodos.asStateFlow()
+
+    fun setCalendarShowsTodos(value: Boolean) {
+        _calendarShowsTodos.value = value
+        prefs.edit().putBoolean(KEY_CALENDAR_TODOS, value).apply()
+    }
+
     /** 홈에서 접어 둔 카테고리 묶음 (묶음 키 "h-3", 분류 없음은 "h-none") */
     private val _collapsedGroups = MutableStateFlow(
         (prefs.getString(KEY_COLLAPSED, null) ?: "").split(',').filter { it.isNotBlank() }.toSet(),
@@ -161,6 +170,7 @@ class SettingsStore private constructor(context: Context) {
         private const val KEY_CATEGORY_ORDER = "categoryOrder"
         private const val KEY_COLLAPSED = "collapsedGroups"
         private const val KEY_REMINDERS = "reminders"
+        private const val KEY_CALENDAR_TODOS = "calendarShowsTodos"
 
         /** "540:1,1260:0" → [09:00 켜짐, 21:00 꺼짐] */
         private fun parseReminders(text: String?): List<Reminder> =

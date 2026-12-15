@@ -21,7 +21,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -115,15 +116,17 @@ fun AppRoot() {
     }
 }
 
-/** 아래 메뉴: 아이콘 + 이름을 작게 (높이 56dp, 일반 폰·폴드 같이) */
+/** 아래 메뉴: 아이콘 + 이름을 작게 (높이 56dp, 일반 폰·폴드 같이).
+ * 폰 아래 시스템 막대 자리까지 합친 높이의 가운데에 오도록 위아래로 반씩 나눠 띄워요 */
 @Composable
 private fun BottomBar(current: Page, onSelect: (Page) -> Unit) {
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     Column(Modifier.background(A.Card)) {
         HorizontalDivider(color = A.Divider)
         Row(
             Modifier
                 .fillMaxWidth()
-                .navigationBarsPadding()
+                .padding(top = navBottom / 2, bottom = navBottom / 2)
                 .height(56.dp)
                 .selectableGroup(),
         ) {

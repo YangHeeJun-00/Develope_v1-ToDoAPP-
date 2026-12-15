@@ -256,7 +256,13 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
         val trimmed = title.trim()
         if (trimmed.isEmpty()) return
         viewModelScope.launch {
-            val todo = Todo(title = trimmed, date = date.toEpochDay(), categoryId = categoryId, alarmMinute = minute)
+            val todo = Todo(
+                title = trimmed,
+                date = date.toEpochDay(),
+                categoryId = categoryId,
+                alarmMinute = minute,
+                calendarOnly = !settings.calendarShowsTodos.value,
+            )
             val id = dao.insert(todo)
             Alarms.schedule(app, todo.copy(id = id))
         }
@@ -300,6 +306,21 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
 
     /** 통계: 기간 안의 모든 할 일 */
     fun todosIn(from: LocalDate, to: LocalDate): Flow<List<Todo>> = dao.getTodosBetween(from.toEpochDay(), to.toEpochDay())
+
+    /** 캘린더에 보일 것: 설정에 따라 홈 할 일 그대로, 또는 캘린더 전용 일정만 */
+    fun calendarItems(from: LocalDate, to: LocalDate): Flow<List<Todo>> =
+        settings.calendarShowsTodos.flatMapLatest { shared ->
+            if (shared) {
+                dao.getTodosBetween(from.toEpochDay(), to.toEpochDay())
+            } else {
+                dao.getCalendarItemsBetween(from.toEpochDay(), to.toEpochDay())
+            }
+        }
+
+    /** 캘린더에서 고른 날의 것 (옵션 시트용) */
+    val calendarDayTodos: StateFlow<List<Todo>> = _selectedDate
+        .flatMapLatest { calendarItems(it, it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     fun setMemo(todo: Todo, memo: String) = save(todo.copy(memo = memo.trim()))
 

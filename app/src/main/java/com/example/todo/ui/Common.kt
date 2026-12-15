@@ -1,5 +1,11 @@
 package com.example.todo.ui
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,6 +57,14 @@ data class ReleaseNote(val version: String, val title: String, val note: String)
 
 /** 업데이트 내역 (새 버전을 낼 때 맨 위에 추가) */
 val ReleaseNotes = listOf(
+    ReleaseNote(
+        "1.5.8",
+        "캘린더 따로 쓰기, 메뉴 가운데, 수정 시 키보드",
+        "캘린더를 홈 할 일과 따로 쓸 수 있어요. 설정 > 할 일 > '캘린더에 할 일 목록 보여 주기'를 끄면(기본) 캘린더에서 추가한 일정만 캘린더에 보이고, 켜면 홈 할 일이 그대로 보여요.\n" +
+            "아래 메뉴의 아이콘과 이름이 메뉴 칸 세로 가운데에 오도록 내렸어요.\n" +
+            "할 일 수정을 열면 제목 칸에 키보드가 바로 떠요.\n" +
+            "설정 순서를 알림 → 화면 → 할 일로 바꿨어요."
+    ),
     ReleaseNote(
         "1.5.7",
         "펼친 폴드에서 캘린더 일주일 보기",
@@ -211,9 +225,15 @@ fun HintField(
     onDone: () -> Unit = {},
 ) {
     val multi = lines > 1
+    // 처음 열 때 커서를 글자 끝에 두려고 TextFieldValue로 들고 있어요 (밖에서 글자가 바뀌면 따라가요)
+    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    val shown = if (field.text == value) field else TextFieldValue(value, TextRange(value.length))
     BasicTextField(
-        value = value,
-        onValueChange = onValueChange,
+        value = shown,
+        onValueChange = {
+            field = it
+            if (it.text != value) onValueChange(it.text)
+        },
         singleLine = !multi,
         minLines = lines,
         maxLines = if (multi) lines else 1,

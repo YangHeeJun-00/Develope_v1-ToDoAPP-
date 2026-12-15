@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [Todo::class, Category::class, Subtask::class, Trip::class, Diary::class, RegionMark::class],
-    version = 7,
+    version = 8,
     exportSchema = false,
 )
 abstract class TodoDatabase : RoomDatabase() {
@@ -119,6 +119,13 @@ abstract class TodoDatabase : RoomDatabase() {
             }
         }
 
+        /** 1.5.7 → 1.5.8: 캘린더 전용 일정 칸 (기존 할 일은 모두 홈 할 일) */
+        private val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE todos ADD COLUMN calendarOnly INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         /** 처음 설치할 때도 기본 카테고리를 넣어 둡니다. */
         private val seedOnCreate = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
@@ -139,7 +146,7 @@ abstract class TodoDatabase : RoomDatabase() {
                     context.applicationContext,
                     TodoDatabase::class.java,
                     "todo.db",
-                ).addMigrations(MIGRATION_1_3, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+                ).addMigrations(MIGRATION_1_3, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
                     .addCallback(seedOnCreate)
                     .build().also { instance = it }
             }

@@ -69,6 +69,7 @@ import com.example.todo.ui.theme.DangerRed
 import com.example.todo.ui.theme.LookA
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.map
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
@@ -95,7 +96,7 @@ private const val SLOT_MINUTES = 50
 fun CalendarA(vm: TodoViewModel, modifier: Modifier = Modifier) {
     val selected by vm.selectedDate.collectAsStateWithLifecycle()
     val categories by vm.categories.collectAsStateWithLifecycle()
-    val dayTodos by vm.dayTodos.collectAsStateWithLifecycle()
+    val dayTodos by vm.calendarDayTodos.collectAsStateWithLifecycle()
     val subtasks by vm.daySubtasks.collectAsStateWithLifecycle()
     val sundayFirst by vm.settings.weekStartsSunday.collectAsStateWithLifecycle()
     var optionsId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -249,7 +250,7 @@ private fun DayPager(
             modifier = Modifier.weight(1f),
         ) { page ->
             val date = dateOf(page)
-            val todos by remember(date) { vm.todosIn(date, date) }.collectAsState(initial = emptyList())
+            val todos by remember(date) { vm.calendarItems(date, date) }.collectAsState(initial = emptyList())
             DayTimeline(
                 date = date,
                 today = today,
@@ -322,8 +323,9 @@ private fun WeekPager(
             modifier = Modifier.weight(1f),
         ) { page ->
             val weekStart = weekOf(page)
-            val byDay by remember(weekStart) { vm.todosBetween(weekStart, weekStart.plusDays(6)) }
-                .collectAsState(initial = emptyMap())
+            val byDay by remember(weekStart) {
+                vm.calendarItems(weekStart, weekStart.plusDays(6)).map { list -> list.groupBy { LocalDate.ofEpochDay(it.date) } }
+            }.collectAsState(initial = emptyMap())
             WeekGrid(
                 start = weekStart,
                 today = today,

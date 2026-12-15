@@ -1139,6 +1139,12 @@ internal fun DetailSheetA(
     var title by rememberSaveable(todo.id) { mutableStateOf(todo.title) }
     var memo by rememberSaveable(todo.id) { mutableStateOf(todo.memo) }
     val close = { scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() } }
+    // 열리면 제목 칸에 바로 키보드를 띄워요 (글자 끝에 커서)
+    val titleFocus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(250)
+        runCatching { titleFocus.requestFocus() }
+    }
     // 카테고리는 여기서 고르지 않아요 (할 일을 누른 뒤 '카테고리 바꾸기'에서)
     val save = {
         if (title.isNotBlank()) {
@@ -1165,6 +1171,7 @@ internal fun DetailSheetA(
                 cursorColor = A.Primary,
                 // 키보드의 "완료"를 누르면 바로 저장하고 닫아요
                 onDone = { save() },
+                focusRequester = titleFocus,
                 modifier = titleFieldModifier,
             )
             Spacer(Modifier.height(18.dp))

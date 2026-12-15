@@ -30,6 +30,8 @@ data class Todo(
     val tripId: Long? = null,
     /** 목록 순서 (작을수록 위). 새로 만든 할 일은 지금 시각이라 맨 아래, 꾹 눌러 옮기면 다시 매겨요. */
     @ColumnInfo(defaultValue = "0") val position: Long = System.currentTimeMillis(),
+    /** 캘린더 전용 일정이면 true (홈 할 일·통계에는 안 보여요). 설정 > 할 일에서 캘린더를 할 일과 따로 쓸 때 만들어져요. */
+    @ColumnInfo(defaultValue = "0") val calendarOnly: Boolean = false,
 )
 
 /** 메모에서 빈 줄을 뺀 각 줄 */

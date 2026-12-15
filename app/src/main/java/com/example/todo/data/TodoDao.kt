@@ -15,12 +15,16 @@ interface TodoDao {
     // ── 할 일 ──
 
     /** 특정 날짜의 할 일. Flow라서 DB가 바뀌면 화면이 자동으로 갱신됩니다. 정렬은 ViewModel에서. */
-    @Query("SELECT * FROM todos WHERE date = :date")
+    @Query("SELECT * FROM todos WHERE date = :date AND calendarOnly = 0")
     fun getTodosByDate(date: Long): Flow<List<Todo>>
 
     /** 기간 안의 모든 할 일 (달력의 날짜별 동그라미용) */
-    @Query("SELECT * FROM todos WHERE date BETWEEN :from AND :to")
+    @Query("SELECT * FROM todos WHERE date BETWEEN :from AND :to AND calendarOnly = 0")
     fun getTodosBetween(from: Long, to: Long): Flow<List<Todo>>
+
+    /** 기간 안의 캘린더 전용 일정 (캘린더를 할 일과 따로 쓸 때) */
+    @Query("SELECT * FROM todos WHERE date BETWEEN :from AND :to AND calendarOnly = 1")
+    fun getCalendarItemsBetween(from: Long, to: Long): Flow<List<Todo>>
 
     @Query("SELECT * FROM todos WHERE id = :id")
     suspend fun getTodo(id: Long): Todo?
