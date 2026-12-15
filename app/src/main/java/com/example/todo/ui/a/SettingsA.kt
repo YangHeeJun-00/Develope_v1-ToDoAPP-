@@ -81,6 +81,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.core.content.ContextCompat
 import com.example.todo.data.Reminder
+import com.example.todo.data.Backup
+import android.net.Uri
+import android.widget.Toast
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.remember
+import java.time.LocalDate
 import com.example.todo.data.Reminders
 import com.example.todo.ui.ClockPicker
 
@@ -187,6 +194,8 @@ private fun SettingsMainA(
                         .padding(horizontal = 8.dp, vertical = 3.dp),
                 )
             }
+            DividerA()
+            BackupRowsA()
         }
 
         SectionLabel("화면")
@@ -321,6 +330,74 @@ private fun SettingsMainA(
                 Text("›", fontSize = 22.sp, color = A.Sub)
             }
         }
+    }
+}
+
+/**
+ * 백업하기 / 백업에서 복원하기: 할 일·카테고리·여행·일기·지도·설정·사진을 zip 파일 하나로.
+ * 앱을 지웠다 다시 깔거나 폰을 바꿀 때 이 파일로 되살려요.
+ */
+@Composable
+private fun BackupRowsA() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var pendingRestore by remember { mutableStateOf<Uri?>(null) }
+    val toast = { msg: String -> Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
+    val create = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        busy = true
+        scope.launch {
+            runCatching { Backup.export(context, uri) }
+                .onSuccess { n -> toast("백업했어요" + if (n > 0) " (사진 ${n}장 포함)" else "") }
+                .onFailure { toast("백업하지 못했어요: ${it.message}") }
+            busy = false
+        }
+    }
+    val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) pendingRestore = uri
+    }
+    RowA(onClick = { if (!busy) create.launch("할일백업-${LocalDate.now()}.zip") }) {
+        Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+            Text("백업하기", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = A.Text)
+            Spacer(Modifier.height(2.dp))
+            Text("할 일·기록·설정·사진을 파일 하나로 저장해요", fontSize = 13.sp, color = A.Sub)
+        }
+        Text(if (busy) "…" else "›", fontSize = 22.sp, color = A.Sub)
+    }
+    DividerA()
+    RowA(onClick = { if (!busy) open.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }) {
+        Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+            Text("백업에서 복원하기", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = A.Text)
+            Spacer(Modifier.height(2.dp))
+            Text("백업 파일을 골라 그때 데이터로 되돌려요", fontSize = 13.sp, color = A.Sub)
+        }
+        Text("›", fontSize = 22.sp, color = A.Sub)
+    }
+    pendingRestore?.let { uri ->
+        AlertDialog(
+            onDismissRequest = { pendingRestore = null },
+            title = { Text("백업으로 바꿀까요?", color = A.Text) },
+            text = { Text("지금 앱에 있는 할 일과 기록은 백업 파일 내용으로 바뀌어요. 복원이 끝나면 앱이 다시 열려요.", color = A.Sub) },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingRestore = null
+                    busy = true
+                    scope.launch {
+                        runCatching { Backup.restore(context, uri) }
+                            .onSuccess { Backup.restartApp(context) }
+                            .onFailure {
+                                toast("복원하지 못했어요: ${it.message}")
+                                busy = false
+                            }
+                    }
+                }) { Text("복원", color = DangerRed, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingRestore = null }) { Text("취소", color = A.Primary, fontWeight = FontWeight.Bold) }
+            },
+            containerColor = A.Card,
+        )
     }
 }
 

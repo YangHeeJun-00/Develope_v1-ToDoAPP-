@@ -251,6 +251,17 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** 캘린더에서 시간 칸을 눌러 추가: 그 날짜·시각(알람)으로 할 일을 만들어요 */
+    fun addTodoAt(date: LocalDate, title: String, categoryId: Long?, minute: Int?) {
+        val trimmed = title.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            val todo = Todo(title = trimmed, date = date.toEpochDay(), categoryId = categoryId, alarmMinute = minute)
+            val id = dao.insert(todo)
+            Alarms.schedule(app, todo.copy(id = id))
+        }
+    }
+
     /** 바꾼 할 일을 저장하고 알람을 다시 맞춥니다. */
     private fun save(todo: Todo) {
         viewModelScope.launch {

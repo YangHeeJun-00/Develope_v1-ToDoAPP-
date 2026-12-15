@@ -126,6 +126,12 @@ abstract class TodoDatabase : RoomDatabase() {
             }
         }
 
+        /** 백업 복원: DB 파일을 바꿔 넣기 전에 닫아요 (복원 뒤에는 앱을 다시 시작해요) */
+        fun closeForRestore() = synchronized(this) {
+            instance?.close()
+            instance = null
+        }
+
         /** 앱 전체에서 DB를 하나만 만들어 같이 쓰도록 합니다(싱글톤). */
         fun get(context: Context): TodoDatabase =
             instance ?: synchronized(this) {

@@ -1113,7 +1113,7 @@ private fun PrimaryButtonA(text: String, enabled: Boolean, modifier: Modifier = 
 /** 할 일을 누르면 열리는 "할 일 자세히" 시트: 제목·메모·카테고리 고치기, 삭제 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DetailSheetA(
+internal fun DetailSheetA(
     todo: Todo,
     categories: List<Category>,
     onSave: (String, String, Long?) -> Unit,

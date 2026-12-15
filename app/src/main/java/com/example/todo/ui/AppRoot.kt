@@ -30,6 +30,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.todo.ui.a.CalendarA
 import com.example.todo.ui.a.HomeA
 import com.example.todo.ui.a.SettingsA
 import com.example.todo.ui.theme.A
@@ -38,6 +39,7 @@ import com.example.todo.ui.theme.ThemeState
 
 enum class Page(val label: String, val icon: ImageVector) {
     HOME("홈", AppIcons.Home),
+    CALENDAR("캘린더", AppIcons.Calendar),
     MAP("지도", AppIcons.Map),
     STATS("통계", AppIcons.Stats),
     SETTINGS("설정", AppIcons.Settings),
@@ -55,7 +57,7 @@ fun AppRoot() {
     // 상태 표시줄 글자색: 홈(파란 헤더)과 다크 모드는 흰 글자, 나머지는 검은 글자
     val activity = LocalActivity.current as? ComponentActivity
     val dark = ThemeState.dark
-    val lightStatusIcons = page == Page.HOME || dark
+    val lightStatusIcons = page == Page.HOME || page == Page.CALENDAR || dark
     DisposableEffect(lightStatusIcons, dark) {
         val transparent = android.graphics.Color.TRANSPARENT
         activity?.enableEdgeToEdge(
@@ -73,7 +75,7 @@ fun AppRoot() {
         onDispose { }
     }
 
-    // 지도·통계·설정 화면에서 뒤로 가기 → 홈
+    // 캘린더·지도·통계·설정 화면에서 뒤로 가기 → 홈
     BackHandler(enabled = page != Page.HOME) { page = Page.HOME }
 
     ProvideTrips(trips) {
@@ -87,6 +89,7 @@ fun AppRoot() {
                 .consumeWindowInsets(inner)
             when (page) {
                 Page.HOME -> HomeA(vm, records, m)
+                Page.CALENDAR -> CalendarA(vm, m)
                 Page.MAP -> MapScreen(vm, records, m)
                 Page.STATS -> StatsScreen(vm, m) { date ->
                     // 막대를 누르면 그날 할 일로
