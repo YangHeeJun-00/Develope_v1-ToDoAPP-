@@ -1,4 +1,5 @@
 import java.util.Properties
+import java.io.File
 
 // AGP 9부터는 Kotlin이 내장되어 있어 kotlin-android 플러그인을 따로 넣지 않습니다.
 plugins {
@@ -22,6 +23,19 @@ val feedbackEmail: String = run {
     props.getProperty("feedback.email", "")
 }
 
+// 고정 서명 키: GitHub 빌드는 Secret으로 만든 키 파일 경로를 TODO_KEYSTORE로 넘겨요.
+// PC에서는 local.properties에 signing.keystore=키 파일 경로 를 적으면 같은 키로 서명돼요.
+// 둘 다 없으면 안드로이드 기본 디버그 키를 써요 (이 경우 다른 키로 만든 앱 위에는 업데이트되지 않아요).
+val fixedKeystore: File? = run {
+    val props = Properties()
+    val local = rootProject.file("local.properties")
+    if (local.exists()) local.reader(Charsets.UTF_8).use { props.load(it) }
+    (System.getenv("TODO_KEYSTORE") ?: props.getProperty("signing.keystore"))
+        ?.takeIf { it.isNotBlank() }
+        ?.let { file(it) }
+        ?.takeIf { it.exists() }
+}
+
 android {
     namespace = "com.example.todo"
     compileSdk = 37
@@ -37,7 +51,21 @@ android {
         resValue("string", "app_name", "할 일")
     }
 
+    signingConfigs {
+        if (fixedKeystore != null) {
+            create("fixed") {
+                storeFile = fixedKeystore
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfigs.findByName("fixed")?.let { signingConfig = it }
+        }
         release {
             isMinifyEnabled = false
         }
