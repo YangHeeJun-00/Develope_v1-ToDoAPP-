@@ -71,6 +71,18 @@ import com.example.todo.ui.theme.CATEGORY_COLOR_COUNT
 import com.example.todo.ui.theme.DangerRed
 import com.example.todo.ui.theme.catColorCode
 import kotlinx.coroutines.launch
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.core.content.ContextCompat
+import com.example.todo.data.Reminder
+import com.example.todo.data.Reminders
+import com.example.todo.ui.ClockPicker
 
 /** 화면 모드 고르기: 0 시스템 설정 따르기, 1 밝게, 2 어둡게 */
 private val THEME_MODES = listOf("시스템 설정 따르기", "밝게", "어둡게")
@@ -86,12 +98,14 @@ fun SettingsA(vm: TodoViewModel, modifier: Modifier = Modifier) {
         "category" -> CategoryManageA(vm, modifier, onBack = { sub = null })
         "feedback" -> FeedbackPage(vm, LookA, A.Bg, modifier, onBack = { sub = null })
         "history" -> ReleaseHistoryA(modifier, onBack = { sub = null })
+        "reminder" -> ReminderA(vm, modifier, onBack = { sub = null })
         else -> SettingsMainA(
             vm,
             modifier,
             onManage = { sub = "category" },
             onFeedback = { sub = "feedback" },
             onHistory = { sub = "history" },
+            onReminder = { sub = "reminder" },
             onProfile = { profileOpen = true },
         )
     }
@@ -105,8 +119,10 @@ private fun SettingsMainA(
     onManage: () -> Unit,
     onFeedback: () -> Unit,
     onHistory: () -> Unit,
+    onReminder: () -> Unit,
     onProfile: () -> Unit,
 ) {
+    val reminders by vm.settings.reminders.collectAsStateWithLifecycle()
     val name by vm.settings.profileName.collectAsStateWithLifecycle()
     val intro by vm.settings.profileIntro.collectAsStateWithLifecycle()
     val hideCompleted by vm.settings.hideCompleted.collectAsStateWithLifecycle()
@@ -267,6 +283,18 @@ private fun SettingsMainA(
             }
         }
 
+        SectionLabel("알림")
+        CardA {
+            // 리마인더: 정한 시각마다 매일 남은 할 일을 알려 줘요 (개수 제한 없음)
+            RowA(onClick = onReminder) {
+                Text("리마인더", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = A.Text)
+                val on = reminders.count { it.enabled }
+                Text(if (reminders.isEmpty()) "꺼짐" else "${on}개 켜짐", fontSize = 14.sp, color = A.Sub)
+                Spacer(Modifier.width(6.dp))
+                Text("›", fontSize = 22.sp, color = A.Sub)
+            }
+        }
+
         SectionLabel("앱 정보")
         CardA {
             RowA(onClick = onFeedback) {
@@ -292,6 +320,179 @@ private fun SettingsMainA(
                 }
                 Text("›", fontSize = 22.sp, color = A.Sub)
             }
+        }
+    }
+}
+
+/** 설정 > 리마인더: 매일 알림 받을 시각 목록 (추가·수정·켜고 끄기·삭제, 개수 제한 없음) */
+@Composable
+private fun ReminderA(vm: TodoViewModel, modifier: Modifier, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val reminders by vm.settings.reminders.collectAsStateWithLifecycle()
+    // 시각 고르기 시트: null 닫힘, -1 새로 추가, 0 이상 그 시각 고치기
+    var editing by rememberSaveable { mutableStateOf<Int?>(null) }
+    val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    fun save(list: List<Reminder>) {
+        if (list.any { it.enabled } &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        Reminders.update(context, list)
+    }
+
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(A.Bg)
+            .verticalScroll(rememberScrollState())
+            .statusBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onBack),
+            ) { Text("‹", fontSize = 28.sp, color = A.Text) }
+            Spacer(Modifier.width(4.dp))
+            Text("리마인더", fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = A.Text)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "정한 시각마다 매일 오늘 남은 할 일을 알림으로 보내 드려요. 시각은 몇 개든 추가할 수 있어요.",
+            fontSize = 13.sp,
+            color = A.Sub,
+            modifier = Modifier.padding(start = 4.dp),
+        )
+
+        SectionLabel("알림 시각")
+        CardA {
+            if (reminders.isEmpty()) {
+                RowA { Text("아직 리마인더가 없어요", color = A.Sub, fontSize = 15.sp) }
+            }
+            reminders.forEachIndexed { i, r ->
+                if (i > 0) DividerA()
+                // 줄을 누르면 시각 고치기
+                RowA(onClick = { editing = r.minute }) {
+                    Text(
+                        reminderTimeText(r.minute),
+                        Modifier.weight(1f),
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (r.enabled) A.Text else A.Sub,
+                    )
+                    Switch(
+                        checked = r.enabled,
+                        onCheckedChange = { on -> save(reminders.map { if (it.minute == r.minute) it.copy(enabled = on) else it }) },
+                        colors = SwitchDefaults.colors(
+                            checkedTrackColor = A.Primary,
+                            checkedThumbColor = Color.White,
+                            uncheckedTrackColor = A.Divider,
+                            uncheckedThumbColor = Color.White,
+                            uncheckedBorderColor = Color.Transparent,
+                        ),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .clickable { save(reminders.filter { it.minute != r.minute }) }
+                            .semantics { contentDescription = "${reminderTimeText(r.minute)} 리마인더 지우기" },
+                    ) { Text("✕", color = A.Sub, fontSize = 16.sp) }
+                }
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Button(
+            onClick = { editing = -1 },
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = A.Primary),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp),
+        ) { Text("+ 리마인더 추가", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+    }
+
+    editing?.let { target ->
+        ReminderTimeSheet(
+            initialMinute = if (target >= 0) target else null,
+            taken = reminders.map { it.minute }.filter { it != target }.toSet(),
+            onDismiss = { editing = null },
+            onSave = { minute ->
+                val rest = reminders.filter { it.minute != target && it.minute != minute }
+                val enabled = reminders.firstOrNull { it.minute == target }?.enabled ?: true
+                save(rest + Reminder(minute, enabled))
+                editing = null
+            },
+        )
+    }
+}
+
+/** 540 → "오전 9:00" */
+private fun reminderTimeText(minute: Int): String {
+    val h = minute / 60
+    val m = minute % 60
+    val ampm = if (h < 12) "오전" else "오후"
+    val h12 = if (h % 12 == 0) 12 else h % 12
+    return "%s %d:%02d".format(ampm, h12, m)
+}
+
+/** 리마인더 시각 고르기 시트 (할 일 알람과 같은 둥근 시계) */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ReminderTimeSheet(
+    initialMinute: Int?,
+    taken: Set<Int>,
+    onDismiss: () -> Unit,
+    onSave: (Int) -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var minute by rememberSaveable { mutableIntStateOf(initialMinute ?: 9 * 60) }
+    val dup = minute in taken
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = A.Card,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    ) {
+        Column(
+            Modifier
+                .padding(start = 20.dp, end = 20.dp, bottom = 20.dp)
+                .navigationBarsPadding(),
+        ) {
+            Text(
+                if (initialMinute == null) "리마인더 추가" else "리마인더 시각 바꾸기",
+                fontSize = 20.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = A.Text,
+            )
+            Spacer(Modifier.height(16.dp))
+            ClockPicker(initialMinute, LookA) { minute = it }
+            Spacer(Modifier.height(12.dp))
+            if (dup) {
+                Text("이미 있는 시각이에요", fontSize = 13.sp, color = DangerRed, modifier = Modifier.padding(start = 4.dp))
+                Spacer(Modifier.height(8.dp))
+            }
+            Button(
+                onClick = { onSave(minute) },
+                enabled = !dup,
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = A.Primary,
+                    disabledContainerColor = A.Primary.copy(alpha = 0.35f),
+                    disabledContentColor = Color.White,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp),
+            ) { Text("저장", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
         }
     }
 }

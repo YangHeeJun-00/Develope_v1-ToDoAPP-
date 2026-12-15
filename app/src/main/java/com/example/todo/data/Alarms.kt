@@ -120,6 +120,7 @@ object Alarms {
     class BootReceiver : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+            Reminders.syncAll(context)
             val result = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
                 try {

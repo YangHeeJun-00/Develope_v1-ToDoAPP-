@@ -44,6 +44,29 @@ class SettingsStore private constructor(context: Context) {
         prefs.edit().putString(KEY_CATEGORY_ORDER, ids.joinToString(",")).apply()
     }
 
+    /** 홈에서 접어 둔 카테고리 묶음 (묶음 키 "h-3", 분류 없음은 "h-none") */
+    private val _collapsedGroups = MutableStateFlow(
+        (prefs.getString(KEY_COLLAPSED, null) ?: "").split(',').filter { it.isNotBlank() }.toSet(),
+    )
+    val collapsedGroups: StateFlow<Set<String>> = _collapsedGroups.asStateFlow()
+
+    fun toggleCollapsed(key: String) {
+        val now = _collapsedGroups.value
+        val next = if (key in now) now - key else now + key
+        _collapsedGroups.value = next
+        prefs.edit().putString(KEY_COLLAPSED, next.joinToString(",")).apply()
+    }
+
+    /** 리마인더: 매일 알림을 보낼 시각들 (하루 중 몇 분째, 켜짐 여부). 개수 제한 없음 */
+    private val _reminders = MutableStateFlow(parseReminders(prefs.getString(KEY_REMINDERS, null)))
+    val reminders: StateFlow<List<Reminder>> = _reminders.asStateFlow()
+
+    fun setReminders(list: List<Reminder>) {
+        val sorted = list.distinctBy { it.minute }.sortedBy { it.minute }
+        _reminders.value = sorted
+        prefs.edit().putString(KEY_REMINDERS, sorted.joinToString(",") { "${it.minute}:${if (it.enabled) 1 else 0}" }).apply()
+    }
+
     fun setShowOtherMonthDays(value: Boolean) {
         _showOtherMonthDays.value = value
         prefs.edit().putBoolean(KEY_OTHER_MONTH_DAYS, value).apply()
@@ -136,6 +159,17 @@ class SettingsStore private constructor(context: Context) {
         private const val KEY_SCROLL_ON_PICK = "scrollOnPick"
         private const val KEY_OTHER_MONTH_DAYS = "showOtherMonthDays"
         private const val KEY_CATEGORY_ORDER = "categoryOrder"
+        private const val KEY_COLLAPSED = "collapsedGroups"
+        private const val KEY_REMINDERS = "reminders"
+
+        /** "540:1,1260:0" → [09:00 켜짐, 21:00 꺼짐] */
+        private fun parseReminders(text: String?): List<Reminder> =
+            text.orEmpty().split(',').mapNotNull { part ->
+                val bits = part.trim().split(':')
+                val m = bits.getOrNull(0)?.toIntOrNull() ?: return@mapNotNull null
+                if (m !in 0 until 24 * 60) return@mapNotNull null
+                Reminder(m, bits.getOrNull(1) != "0")
+            }.distinctBy { it.minute }.sortedBy { it.minute }
 
         /** "3,1,2" → [3, 1, 2] */
         private fun parseIds(text: String?): List<Long> =
@@ -149,3 +183,6 @@ class SettingsStore private constructor(context: Context) {
             }
     }
 }
+
+/** 리마인더 하나: 매일 [minute] (하루 중 몇 분째)에 알림, [enabled]가 꺼져 있으면 쉬어요 */
+data class Reminder(val minute: Int, val enabled: Boolean = true)

@@ -106,7 +106,6 @@ fun SubtaskList(subs: List<Subtask>, color: Color, textColor: Color, doneColor: 
                     s.title,
                     fontSize = 14.sp,
                     color = if (s.isDone) doneColor else textColor,
-                    textDecoration = if (s.isDone) TextDecoration.LineThrough else null,
                 )
             }
         }

@@ -36,18 +36,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -61,7 +57,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
@@ -80,8 +75,9 @@ import com.example.todo.ui.IconPaths
 import com.example.todo.ui.StrokeIcon
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.todo.data.Category
@@ -145,9 +141,10 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
     val scrollOnPick by vm.settings.scrollOnPick.collectAsStateWithLifecycle()
     val showOtherDays by vm.settings.showOtherMonthDays.collectAsStateWithLifecycle()
     val monthProgress by vm.monthProgress.collectAsStateWithLifecycle()
-    var sheetOpen by rememberSaveable { mutableStateOf(false) }
-    // 추가 시트에 미리 골라 둘 카테고리 (FAB: 첫 카테고리, 묶음의 +: 그 카테고리)
-    var sheetCategoryId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val collapsed by vm.settings.collapsedGroups.collectAsStateWithLifecycle()
+    // 그 자리에서 할 일 추가: 입력칸을 연 묶음의 키 ("h-3", 분류 없음 "h-none"), null이면 닫힘
+    var addingKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var addText by rememberSaveable { mutableStateOf("") }
     var optionsId by rememberSaveable { mutableStateOf<Long?>(null) }
     var optionsPage by rememberSaveable { mutableStateOf<String?>(null) }
     var detailId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -169,9 +166,29 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
             scrollOnPick -> listScope.launch { listState.animateScrollToItem(2) }
         }
     }
-    val openAdd = { id: Long? ->
-        sheetCategoryId = id
-        sheetOpen = true
+    // 날짜를 바꾸면 열어 둔 입력칸은 닫아요 (화면 회전·접고 펼치기에는 그대로)
+    var addDate by rememberSaveable { mutableStateOf(selectedDate.toEpochDay()) }
+    LaunchedEffect(selectedDate) {
+        if (addDate != selectedDate.toEpochDay()) {
+            addDate = selectedDate.toEpochDay()
+            addingKey = null
+            addText = ""
+        }
+    }
+    val closeAdd = {
+        addingKey = null
+        addText = ""
+    }
+    BackHandler(enabled = addingKey != null) { closeAdd() }
+    // 묶음의 + : 그 카테고리 맨 아래에 입력칸을 열어요 (접혀 있으면 펼쳐요). 한 번 더 누르면 닫아요
+    val openAdd = { key: String ->
+        if (addingKey == key) {
+            closeAdd()
+        } else {
+            if (key in collapsed) vm.settings.toggleCollapsed(key)
+            addingKey = key
+            addText = ""
+        }
     }
 
     // 꾹 눌러 옮기기: 끄는 동안에는 drag.order 순서로 묶음을 다시 짜서 보여 줘요
@@ -286,7 +303,24 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
             }
         }
         if (shownGroups.isEmpty()) {
-            item(key = "empty") { EmptyA(Modifier.fillMaxWidth().padding(top = 24.dp)) }
+            if (addingKey != null) {
+                // 카테고리가 하나도 없으면 "분류 없음"으로 추가해요
+                item(key = "add-empty") {
+                    InlineAddA(
+                        text = addText,
+                        onText = { addText = it },
+                        color = A.Primary,
+                        onAdd = {
+                            vm.addTodo(addText, null)
+                            addText = ""
+                        },
+                        onClose = closeAdd,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                    )
+                }
+            } else {
+                item(key = "empty") { EmptyA(Modifier.fillMaxWidth().padding(top = 24.dp)) }
+            }
         }
         shownGroups.forEachIndexed { gi, g ->
             val (fg, bg) = A.cat(g.category?.colorIndex)
@@ -297,7 +331,12 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                     count = g.countText,
                     fg = fg,
                     bg = bg,
-                    onAdd = { openAdd(g.category?.id) },
+                    collapsed = g.key in collapsed,
+                    onToggle = {
+                        if (addingKey == g.key) closeAdd()
+                        vm.settings.toggleCollapsed(g.key)
+                    },
+                    onAdd = { openAdd(g.key) },
                     lifted = liftedHead,
                     modifier = Modifier
                         .then(
@@ -314,7 +353,8 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                 )
             }
             // 이 카테고리 제목을 끄는 동안에는 할 일을 접어 둬요
-            if (drag.isFolded(g.key)) return@forEachIndexed
+            // 접어 둔 묶음도 할 일은 숨겨요 (제목의 완료/전체 개수는 그대로)
+            if (drag.isFolded(g.key) || g.key in collapsed) return@forEachIndexed
             items(g.todos, key = { it.id }) { todo ->
                 val lifted = drag.isLifted(todo.id)
                 TodoCardA(
@@ -346,7 +386,38 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                         .padding(start = 16.dp, end = 16.dp, top = 8.dp),
                 )
             }
+            // 그 자리에서 할 일 추가 (끄는 중에는 숨겨요)
+            if (addingKey == g.key && !drag.isDragging) {
+                item(key = "add-${g.key}") {
+                    InlineAddA(
+                        text = addText,
+                        onText = { addText = it },
+                        color = fg,
+                        onAdd = {
+                            vm.addTodo(addText, g.category?.id)
+                            addText = ""
+                        },
+                        onClose = closeAdd,
+                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                    )
+                }
+            }
         }
+    }
+    // 입력칸 줄의 목록 위치 (폰: 머리·달력 다음, 두 칸: 맨 위부터). 고른 묶음은 펼쳐서 센다
+    val addScrollBackPx = with(LocalDensity.current) { 160.dp.roundToPx() }
+    fun addRowIndex(key: String): Int {
+        var i = if (pickScrollsList) 0 else 2
+        if (trips.at(selectedDate) != null) i++
+        i++ // "할 일" 제목
+        if (shownGroups.isEmpty()) return i
+        shownGroups.forEach { g ->
+            i++ // 묶음 제목
+            if (g.key == key) return i + g.todos.size
+            if (g.key !in collapsed) i += g.todos.size
+            if (addingKey == g.key) i++
+        }
+        return i
     }
     // + 버튼과 맨 위로/맨 아래로: 할 일 목록이 있는 칸의 오른쪽 아래
     val floatingButtons: @Composable BoxScope.() -> Unit = {
@@ -360,7 +431,16 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                 .shadow(12.dp, CircleShape, ambientColor = A.Primary, spotColor = A.Primary)
                 .clip(CircleShape)
                 .background(A.Primary)
-                .clickable { openAdd(categories.firstOrNull()?.id) },
+                .clickable {
+                    // 첫 카테고리 맨 아래에 입력칸을 열고 그 자리가 보이게 내려가요
+                    val key = shownGroups.firstOrNull()?.key ?: "h-none"
+                    if (addingKey != key) openAdd(key)
+                    val index = addRowIndex(key)
+                    listScope.launch {
+                        delay(32)
+                        listState.animateScrollToItem(index, -addScrollBackPx)
+                    }
+                },
         ) {
             Text("+", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Medium)
         }
@@ -409,6 +489,7 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                         LazyColumn(
                             Modifier
                                 .fillMaxSize()
+                                .imePadding()
                                 .todoDragContainer(drag, { currentOrder }, { currentGroups }),
                             state = listState,
                             contentPadding = PaddingValues(top = 8.dp, bottom = 188.dp),
@@ -424,6 +505,7 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                     LazyColumn(
                         Modifier
                             .fillMaxSize()
+                            .imePadding()
                             .todoDragContainer(drag, { currentOrder }, { currentGroups }),
                         state = listState,
                         contentPadding = PaddingValues(bottom = 188.dp),
@@ -438,16 +520,6 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                 }
             }
         }
-    }
-
-    if (sheetOpen) {
-        AddSheetA(
-            date = selectedDate,
-            categories = categories,
-            initialCategoryId = sheetCategoryId,
-            onAdd = vm::addTodo,
-            onDismiss = { sheetOpen = false },
-        )
     }
 
     val options = dayTodos.firstOrNull { it.id == optionsId }
@@ -714,7 +786,6 @@ private fun TodoCardA(
                 scaleX = s
                 scaleY = s
             }
-            .alpha(if (todo.isDone && !lifted) 0.6f else 1f)
             .shadow(if (lifted) 14.dp else 3.dp, shape, ambientColor = Color(0x402B4ACB), spotColor = Color(0x402B4ACB))
             .clip(shape)
             .background(A.Card)
@@ -745,7 +816,6 @@ private fun TodoCardA(
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = A.Text,
-                        textDecoration = if (todo.isDone) TextDecoration.LineThrough else null,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     SubsBadge(subs, color)
@@ -757,13 +827,13 @@ private fun TodoCardA(
                         "· $line",
                         fontSize = 13.sp,
                         lineHeight = 19.sp,
-                        color = if (todo.isDone) A.MemoDone else A.Memo,
+                        color = A.Memo,
                         modifier = Modifier.padding(top = 2.dp),
                     )
                 }
                 if (subs.isNotEmpty()) {
                     Spacer(Modifier.height(4.dp))
-                    SubtaskList(subs, color, A.Text, A.MemoDone, onToggleSub)
+                    SubtaskList(subs, color, A.Text, A.Text, onToggleSub)
                     Text(
                         "+ 하위 할 일 추가",
                         fontSize = 13.sp,
@@ -784,13 +854,15 @@ private fun TodoCardA(
     }
 }
 
-/** 묶음 제목줄: 알약(색 점 + 이름) + "완료/전체" + 오른쪽 + 버튼 */
+/** 묶음 제목줄: 알약(색 점 + 이름) + "완료/전체" + 접기 화살표 + 오른쪽 + 버튼. 이름 쪽을 누르면 접고 펼쳐요 */
 @Composable
 private fun GroupHeaderA(
     name: String,
     count: String,
     fg: Color,
     bg: Color,
+    collapsed: Boolean,
+    onToggle: () -> Unit,
     onAdd: () -> Unit,
     modifier: Modifier = Modifier,
     lifted: Boolean = false,
@@ -818,26 +890,49 @@ private fun GroupHeaderA(
                 },
             ),
     ) {
+        val arrowColor = A.Sub
+    val arrow by animateFloatAsState(if (collapsed) -90f else 0f, tween(180), label = "fold")
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .height(32.dp)
+                .weight(1f)
                 .clip(RoundedCornerShape(16.dp))
-                .background(bg)
-                .padding(horizontal = 12.dp),
+                .clickable(onClick = onToggle)
+                .semantics { contentDescription = "$name ${if (collapsed) "펼치기" else "접기"}" },
         ) {
-            Box(
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .height(32.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(bg)
+                    .padding(horizontal = 12.dp),
+            ) {
+                Box(
+                    Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(fg),
+                )
+                Spacer(Modifier.width(7.dp))
+                Text(name, color = fg, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(count, color = A.Sub, fontSize = 13.sp)
+            Spacer(Modifier.width(4.dp))
+            // 펼침 ▾ / 접힘 ▸
+            Canvas(
                 Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(fg),
-            )
-            Spacer(Modifier.width(7.dp))
-            Text(name, color = fg, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                    .size(20.dp)
+                    .graphicsLayer { rotationZ = arrow },
+            ) {
+                val w = size.width
+                val sw = 2.dp.toPx()
+                drawLine(arrowColor, Offset(w * 0.3f, w * 0.4f), Offset(w * 0.5f, w * 0.6f), sw, StrokeCap.Round)
+                drawLine(arrowColor, Offset(w * 0.5f, w * 0.6f), Offset(w * 0.7f, w * 0.4f), sw, StrokeCap.Round)
+            }
+            Spacer(Modifier.weight(1f))
         }
-        Spacer(Modifier.width(8.dp))
-        Text(count, color = A.Sub, fontSize = 13.sp)
-        Spacer(Modifier.weight(1f))
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
@@ -848,6 +943,70 @@ private fun GroupHeaderA(
         ) {
             Text("+", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Medium)
         }
+    }
+}
+
+/**
+ * 그 자리에서 할 일 추가: 묶음 맨 아래에 뜨는 입력칸. 카테고리는 그 묶음으로 정해져요.
+ * 완료(엔터)나 "추가"를 누르면 넣고 입력칸은 그대로 열려 있어 이어서 적을 수 있어요. 빈 칸에서 완료하면 닫혀요.
+ * 메모는 여기서 쓰지 않고, 할 일을 누른 뒤 "메모 쓰기"에서 적어요.
+ */
+@Composable
+private fun InlineAddA(
+    text: String,
+    onText: (String) -> Unit,
+    color: Color,
+    onAdd: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        delay(120)
+        runCatching { focus.requestFocus() }
+    }
+    val shape = RoundedCornerShape(16.dp)
+    val submit = { if (text.isNotBlank()) onAdd() else onClose() }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(3.dp, shape, ambientColor = Color(0x402B4ACB), spotColor = Color(0x402B4ACB))
+            .clip(shape)
+            .background(A.Card)
+            .border(1.5.dp, color.copy(alpha = 0.5f), shape)
+            .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+    ) {
+        Box(
+            Modifier
+                .size(24.dp)
+                .clip(CircleShape)
+                .border(2.5.dp, color.copy(alpha = 0.45f), CircleShape),
+        )
+        Spacer(Modifier.width(14.dp))
+        HintField(
+            value = text,
+            onValueChange = onText,
+            hint = "할 일 입력",
+            textColor = A.Text,
+            hintColor = A.Sub,
+            cursorColor = color,
+            focusRequester = focus,
+            onDone = { submit() },
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = 8.dp),
+        )
+        Text(
+            if (text.isBlank()) "닫기" else "추가",
+            color = if (text.isBlank()) A.Sub else color,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier
+                .clip(CircleShape)
+                .clickable { submit() }
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+        )
     }
 }
 
@@ -949,135 +1108,6 @@ private fun PrimaryButtonA(text: String, enabled: Boolean, modifier: Modifier = 
     ) {
         Text(text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
     }
-}
-
-/** + 버튼을 누르면 아래에서 올라오는 추가 시트 */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AddSheetA(
-    date: LocalDate,
-    categories: List<Category>,
-    initialCategoryId: Long?,
-    onAdd: (String, Long?, String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val scope = rememberCoroutineScope()
-    var text by rememberSaveable { mutableStateOf("") }
-    var memo by rememberSaveable { mutableStateOf("") }
-    var categoryId by rememberSaveable { mutableStateOf(initialCategoryId) }
-    // 한 글자라도 적었으면 바깥을 누르거나 끌어내리거나 뒤로 가기를 해도 바로 닫지 않고 물어봐요.
-    var askClose by rememberSaveable { mutableStateOf(false) }
-    var closing by remember { mutableStateOf(false) }
-    val confirmChange: (SheetValue) -> Boolean = remember {
-        { value ->
-            val typed = text.isNotEmpty() || memo.isNotEmpty()
-            if (value == SheetValue.Hidden && typed && !closing) {
-                askClose = true
-                false
-            } else {
-                true
-            }
-        }
-    }
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true, confirmValueChange = confirmChange)
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        delay(200)
-        runCatching { focus.requestFocus() }
-    }
-    val close = {
-        closing = true
-        askClose = false
-        scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
-    }
-    val submit = {
-        if (text.isNotBlank()) {
-            onAdd(text, categoryId, memo)
-            text = ""
-            memo = ""
-            close()
-        }
-    }
-
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = A.Card,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        // 뒤로 가기는 아래 BackHandler가 맡아요 (적은 게 있으면 먼저 물어봐요).
-        properties = ModalBottomSheetProperties(shouldDismissOnBackPress = false),
-    ) {
-        BackHandler {
-            if (text.isNotEmpty() || memo.isNotEmpty()) {
-                askClose = true
-                return@BackHandler
-            }
-            close()
-        }
-        Column(Modifier.padding(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
-            Text(
-                "${date.monthValue}월 ${date.dayOfMonth}일에 추가",
-                fontSize = 20.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = A.Text,
-            )
-            Spacer(Modifier.height(16.dp))
-            HintField(
-                value = text,
-                onValueChange = { text = it },
-                hint = "무엇을 할까요?",
-                textColor = A.Text,
-                hintColor = A.Sub,
-                cursorColor = A.Primary,
-                focusRequester = focus,
-                onDone = { submit() },
-                modifier = titleFieldModifier,
-            )
-            Spacer(Modifier.height(10.dp))
-            HintField(
-                value = memo,
-                onValueChange = { memo = it },
-                hint = "메모 (선택) · 한 줄에 하나씩",
-                textColor = A.Text,
-                hintColor = A.Sub,
-                cursorColor = A.Primary,
-                lines = 2,
-                fontSize = 15,
-                modifier = memoFieldModifier,
-            )
-            Spacer(Modifier.height(18.dp))
-            SheetLabel("카테고리")
-            CategoryChipsA(categories, categoryId) { categoryId = it }
-            Spacer(Modifier.height(22.dp))
-            PrimaryButtonA("추가하기", text.isNotBlank(), Modifier.fillMaxWidth()) { submit() }
-        }
-        if (askClose) {
-            DiscardDraftDialog(
-                onDiscard = { close() },
-                onKeep = {
-                    askClose = false
-                    runCatching { focus.requestFocus() }
-                },
-            )
-        }
-    }
-}
-
-/** 적던 할 일을 버리고 닫을지 묻는 창 */
-@Composable
-private fun DiscardDraftDialog(onDiscard: () -> Unit, onKeep: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onKeep,
-        title = { Text("적던 할 일을 지우고 닫을까요?", color = A.Text) },
-        text = { Text("닫으면 지금까지 적은 내용이 사라져요.", color = A.Sub) },
-        confirmButton = {
-            TextButton(onClick = onDiscard) { Text("닫기", color = DangerRed, fontWeight = FontWeight.Bold) }
-        },
-        dismissButton = {
-            TextButton(onClick = onKeep) { Text("계속 쓰기", color = A.Primary, fontWeight = FontWeight.Bold) }
-        },
-        containerColor = A.Card,
-    )
 }
 
 /** 할 일을 누르면 열리는 "할 일 자세히" 시트: 제목·메모·카테고리 고치기, 삭제 */

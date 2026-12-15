@@ -33,6 +33,9 @@
             android:name=".data.Alarms$AlarmReceiver"
             android:exported="false" />
         <receiver
+            android:name=".data.Reminders$ReminderReceiver"
+            android:exported="false" />
+        <receiver
             android:name=".data.Alarms$BootReceiver"
             android:exported="true">
             <intent-filter>
