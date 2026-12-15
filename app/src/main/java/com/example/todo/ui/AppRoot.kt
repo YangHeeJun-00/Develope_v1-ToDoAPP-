@@ -11,12 +11,23 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -104,28 +115,39 @@ fun AppRoot() {
     }
 }
 
+/** 아래 메뉴: 아이콘 + 이름을 작게 (높이 56dp, 일반 폰·폴드 같이) */
 @Composable
 private fun BottomBar(current: Page, onSelect: (Page) -> Unit) {
-    val selected = A.Primary
-    val unselected = A.Sub
-    val divider = A.Divider
-    Column {
-        HorizontalDivider(color = divider)
-        NavigationBar(containerColor = A.Card, tonalElevation = 0.dp) {
+    Column(Modifier.background(A.Card)) {
+        HorizontalDivider(color = A.Divider)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .height(56.dp)
+                .selectableGroup(),
+        ) {
             Page.entries.forEach { p ->
-                NavigationBarItem(
-                    selected = p == current,
-                    onClick = { onSelect(p) },
-                    icon = { Icon(p.icon, contentDescription = p.label) },
-                    label = { Text(p.label, fontWeight = if (p == current) FontWeight.Bold else FontWeight.Medium) },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = selected,
-                        selectedTextColor = selected,
-                        indicatorColor = Color.Transparent,
-                        unselectedIconColor = unselected,
-                        unselectedTextColor = unselected,
-                    ),
-                )
+                val on = p == current
+                val tint = if (on) A.Primary else A.Sub
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .selectable(selected = on, role = Role.Tab, onClick = { onSelect(p) }),
+                ) {
+                    Icon(p.icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        p.label,
+                        color = tint,
+                        fontSize = 11.sp,
+                        fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                    )
+                }
             }
         }
     }

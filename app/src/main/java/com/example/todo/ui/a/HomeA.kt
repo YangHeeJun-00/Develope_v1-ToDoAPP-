@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -76,6 +74,15 @@ import com.example.todo.ui.StrokeIcon
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.ui.unit.sp
@@ -175,14 +182,26 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
             addText = ""
         }
     }
+    val keyboard = LocalSoftwareKeyboardController.current
     val closeAdd = {
         addingKey = null
         addText = ""
+        keyboard?.hide()
+        Unit
     }
     BackHandler(enabled = addingKey != null) { closeAdd() }
+    // 입력칸 바깥을 누르면 적던 글자는 묻지 않고 버리고 닫아요 (입력칸의 화면 위치, 바깥 누른 묶음·시각)
+    var addBounds by remember { mutableStateOf<Rect?>(null) }
+    var screenOrigin by remember { mutableStateOf(Offset.Zero) }
+    var closedByTap by remember { mutableStateOf<Pair<String, Long>?>(null) }
     // 묶음의 + : 그 카테고리 맨 아래에 입력칸을 열어요 (접혀 있으면 펼쳐요). 한 번 더 누르면 닫아요
     val openAdd = { key: String ->
-        if (addingKey == key) {
+        // 바깥 누르기로 방금 닫힌 그 + 를 누른 거면 다시 열지 않아요 (= 한 번 더 눌러 닫기)
+        val justClosed = closedByTap?.let { (k, t) -> k == key && System.currentTimeMillis() - t < 600 } == true
+        closedByTap = null
+        if (justClosed) {
+            Unit
+        } else if (addingKey == key) {
             closeAdd()
         } else {
             if (key in collapsed) vm.settings.toggleCollapsed(key)
@@ -315,7 +334,9 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                             addText = ""
                         },
                         onClose = closeAdd,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                        modifier = Modifier
+                            .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+                            .onGloballyPositioned { addBounds = it.boundsInRoot() },
                     )
                 }
             } else {
@@ -398,7 +419,9 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                             addText = ""
                         },
                         onClose = closeAdd,
-                        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                        modifier = Modifier
+                            .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+                            .onGloballyPositioned { addBounds = it.boundsInRoot() },
                     )
                 }
             }
@@ -434,6 +457,7 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                 .clickable {
                     // 첫 카테고리 맨 아래에 입력칸을 열고 그 자리가 보이게 내려가요
                     val key = shownGroups.firstOrNull()?.key ?: "h-none"
+                    closedByTap = null
                     if (addingKey != key) openAdd(key)
                     val index = addRowIndex(key)
                     listScope.launch {
@@ -457,7 +481,23 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
     }
 
     // 화면이 넓으면(폴더블을 펼치거나 태블릿·가로 화면) 왼쪽 달력 / 오른쪽 할 일 두 칸으로 나눠요
-    BoxWithConstraints(modifier.fillMaxSize().background(A.Bg)) {
+    BoxWithConstraints(
+        modifier
+            .fillMaxSize()
+            .background(A.Bg)
+            .onGloballyPositioned { screenOrigin = it.positionInRoot() }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    val key = addingKey ?: return@awaitEachGesture
+                    val inside = addBounds?.contains(screenOrigin + down.position) == true
+                    if (!inside) {
+                        closedByTap = key to System.currentTimeMillis()
+                        closeAdd()
+                    }
+                }
+            },
+    ) {
         val twoPane = maxWidth >= TWO_PANE_MIN_WIDTH
         val leftWidth = (maxWidth * 0.46f).coerceIn(320.dp, 440.dp)
         SideEffect { pickScrollsList = twoPane }
@@ -1044,32 +1084,6 @@ private fun EmptyA(modifier: Modifier = Modifier) {
 }
 
 
-/** 시트 안 카테고리 칩들 (고른 칩을 다시 누르면 "분류 없음") */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun CategoryChipsA(categories: List<Category>, selectedId: Long?, onSelect: (Long?) -> Unit) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        categories.forEach { c ->
-            val (fg, bg) = A.cat(c.colorIndex)
-            val sel = c.id == selectedId
-            Text(
-                c.name,
-                color = if (sel) Color.White else fg,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (sel) fg else bg)
-                    .clickable { onSelect(if (sel) null else c.id) }
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
-            )
-        }
-    }
-}
-
 @Composable
 private fun SheetLabel(text: String) {
     Text(text, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = A.Sub)
@@ -1124,8 +1138,14 @@ internal fun DetailSheetA(
     val scope = rememberCoroutineScope()
     var title by rememberSaveable(todo.id) { mutableStateOf(todo.title) }
     var memo by rememberSaveable(todo.id) { mutableStateOf(todo.memo) }
-    var categoryId by rememberSaveable(todo.id) { mutableStateOf(todo.categoryId) }
     val close = { scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() } }
+    // 카테고리는 여기서 고르지 않아요 (할 일을 누른 뒤 '카테고리 바꾸기'에서)
+    val save = {
+        if (title.isNotBlank()) {
+            onSave(title, memo, todo.categoryId)
+            close()
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1143,6 +1163,8 @@ internal fun DetailSheetA(
                 textColor = A.Text,
                 hintColor = A.Sub,
                 cursorColor = A.Primary,
+                // 키보드의 "완료"를 누르면 바로 저장하고 닫아요
+                onDone = { save() },
                 modifier = titleFieldModifier,
             )
             Spacer(Modifier.height(18.dp))
@@ -1158,9 +1180,6 @@ internal fun DetailSheetA(
                 fontSize = 15,
                 modifier = memoFieldModifier,
             )
-            Spacer(Modifier.height(18.dp))
-            SheetLabel("카테고리")
-            CategoryChipsA(categories, categoryId) { categoryId = it }
             Spacer(Modifier.height(22.dp))
             Row {
                 OutlinedButton(
@@ -1177,10 +1196,7 @@ internal fun DetailSheetA(
                     Text("삭제", color = DangerRed, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.width(10.dp))
-                PrimaryButtonA("저장", title.isNotBlank(), Modifier.weight(1f)) {
-                    onSave(title, memo, categoryId)
-                    close()
-                }
+                PrimaryButtonA("저장", title.isNotBlank(), Modifier.weight(1f)) { save() }
             }
         }
     }
