@@ -32,6 +32,10 @@ data class Todo(
     @ColumnInfo(defaultValue = "0") val position: Long = System.currentTimeMillis(),
     /** 캘린더 전용 일정이면 true (홈 할 일·통계에는 안 보여요). 설정 > 할 일에서 캘린더를 할 일과 따로 쓸 때 만들어져요. */
     @ColumnInfo(defaultValue = "0") val calendarOnly: Boolean = false,
+    /** 소요 시간(분). 알람 시각부터 이만큼 걸려요 (캘린더에 시작~종료로 보여요). null이면 정하지 않음 */
+    val durationMinutes: Int? = null,
+    /** 루틴(반복)에서 만들어진 할 일이면 그 루틴 id */
+    val routineId: Long? = null,
 )
 
 /** 메모에서 빈 줄을 뺀 각 줄 */
@@ -39,3 +43,11 @@ fun Todo.memoLines(): List<String> = memo.lines().map { it.trim() }.filter { it.
 
 /** "08:30" 형태의 알람 글자 */
 fun Todo.alarmText(): String? = alarmMinute?.let { "%02d:%02d".format(it / 60, it % 60) }
+
+/** "08:30~09:30" (소요 시간이 있으면 종료 시각까지), 없으면 "08:30" */
+fun Todo.timeText(): String? {
+    val start = alarmMinute ?: return null
+    val d = durationMinutes ?: return alarmText()
+    val end = (start + d).coerceAtMost(24 * 60)
+    return "%02d:%02d~%02d:%02d".format(start / 60, start % 60, end / 60, end % 60)
+}

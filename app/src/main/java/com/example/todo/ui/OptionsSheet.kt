@@ -397,8 +397,14 @@ private fun SecondaryBottom(text: String, look: Look, modifier: Modifier, fg: Co
 private fun AlarmPage(vm: TodoViewModel, todo: Todo, look: Look, back: () -> Unit) {
     val context = LocalContext.current
     var minute by rememberSaveable(todo.id) { mutableIntStateOf(todo.alarmMinute ?: 9 * 60) }
+    var duration by rememberSaveable(todo.id) { mutableStateOf(todo.durationMinutes) }
     val askPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     ClockPicker(todo.alarmMinute, look) { minute = it }
+    Spacer(Modifier.height(14.dp))
+    // 소요 시간: 캘린더에 시작~종료로 보여요
+    Text("소요 시간", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = look.sub)
+    Spacer(Modifier.height(6.dp))
+    DurationChips(duration, look.primary, look.text, look.fieldBg) { duration = it }
     Spacer(Modifier.height(18.dp))
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (todo.alarmMinute != null) {
@@ -416,7 +422,7 @@ private fun AlarmPage(vm: TodoViewModel, todo: Todo, look: Look, back: () -> Uni
             ) {
                 askPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
-            vm.setAlarm(todo, minute)
+            vm.setAlarm(todo, minute, duration)
             back()
         }
     }

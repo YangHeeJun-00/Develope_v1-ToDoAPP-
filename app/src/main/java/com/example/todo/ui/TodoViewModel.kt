@@ -9,6 +9,7 @@ import com.example.todo.data.Category
 import com.example.todo.data.Diary
 import com.example.todo.data.KoreaMap
 import com.example.todo.data.RegionMark
+import com.example.todo.data.Routine
 import com.example.todo.data.Trip
 import com.example.todo.data.Photos
 import com.example.todo.data.SettingsStore
@@ -220,6 +221,42 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             dao.getTodosWithAlarm(LocalDate.now().toEpochDay()).forEach { Alarms.schedule(app, it) }
         }
+        // 루틴: 오늘과 고른 날에 아직 안 넣은 루틴을 할 일로 넣어요
+        viewModelScope.launch {
+            fillRoutines(LocalDate.now())
+            _selectedDate.collect { fillRoutines(it) }
+        }
+    }
+
+    // ── 루틴 (반복 할 일) ──
+
+    private val routineDao = TodoDatabase.get(app).routineDao()
+
+    val routines: StateFlow<List<Routine>> = routineDao.getRoutines()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private suspend fun fillRoutines(date: LocalDate) {
+        runCatching { routineDao.fillDay(date) }.getOrNull()?.forEach { Alarms.schedule(app, it) }
+    }
+
+    /** 루틴 추가: 오늘(또는 고른 날)부터 정한 요일마다 할 일이 생겨요 */
+    fun addRoutine(title: String, categoryId: Long?, days: Int, alarmMinute: Int?) {
+        val trimmed = title.trim()
+        if (trimmed.isEmpty() || days == 0) return
+        viewModelScope.launch {
+            val today = LocalDate.now()
+            val start = minOf(today, _selectedDate.value)
+            routineDao.insertRoutine(
+                Routine(title = trimmed, categoryId = categoryId, days = days, alarmMinute = alarmMinute, startDay = start.toEpochDay()),
+            )
+            fillRoutines(today)
+            fillRoutines(_selectedDate.value)
+        }
+    }
+
+    /** 루틴 지우기 (이미 생긴 할 일은 남아요) */
+    fun deleteRoutine(routine: Routine) {
+        viewModelScope.launch { routineDao.deleteRoutine(routine.id) }
     }
 
     /** 기간 안의 날짜별 할 일 (날짜 옮기기 달력의 점 표시에도 사용) */
@@ -252,7 +289,7 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     /** 캘린더에서 시간 칸을 눌러 추가: 그 날짜·시각(알람)으로 할 일을 만들어요 */
-    fun addTodoAt(date: LocalDate, title: String, categoryId: Long?, minute: Int?) {
+    fun addTodoAt(date: LocalDate, title: String, categoryId: Long?, minute: Int?, duration: Int? = null) {
         val trimmed = title.trim()
         if (trimmed.isEmpty()) return
         viewModelScope.launch {
@@ -261,6 +298,7 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
                 date = date.toEpochDay(),
                 categoryId = categoryId,
                 alarmMinute = minute,
+                durationMinutes = if (minute == null) null else duration,
                 calendarOnly = !settings.calendarShowsTodos.value,
             )
             val id = dao.insert(todo)
@@ -327,7 +365,16 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
     fun setCategory(todo: Todo, categoryId: Long?) = save(todo.copy(categoryId = categoryId))
 
     /** 알람 시각 (하루 중 몇 분째), null이면 알람 끄기 */
-    fun setAlarm(todo: Todo, minute: Int?) = save(todo.copy(alarmMinute = minute))
+    fun setAlarm(todo: Todo, minute: Int?) = save(todo.copy(alarmMinute = minute, durationMinutes = if (minute == null) null else todo.durationMinutes))
+
+    /** 알람 시각과 소요 시간(분, null이면 없음)을 같이 저장 */
+    fun setAlarm(todo: Todo, minute: Int, duration: Int?) = save(todo.copy(alarmMinute = minute, durationMinutes = duration))
+
+    /** 그 자리에서 제목만 고치기 */
+    fun rename(todo: Todo, title: String) {
+        val t = title.trim()
+        if (t.isNotEmpty() && t != todo.title) save(todo.copy(title = t))
+    }
 
     /** 다른 날로 옮기기 (내일로 미루기 포함) */
     fun moveTo(todo: Todo, date: LocalDate) = save(todo.copy(date = date.toEpochDay(), position = System.currentTimeMillis()))

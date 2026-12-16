@@ -42,6 +42,10 @@ import com.example.todo.data.Photos
 import com.example.todo.data.Subtask
 import com.example.todo.data.Todo
 import com.example.todo.data.alarmText
+import com.example.todo.data.timeText
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import com.example.todo.ui.theme.dk
 
 /** 옵션 아이콘 색 */
@@ -67,6 +71,51 @@ fun AlarmLine(todo: Todo, modifier: Modifier = Modifier) {
         StrokeIcon(IconPaths.BELL, OptColors.Alarm, 13.dp, strokeWidth = 2.6f)
         Spacer(Modifier.width(4.dp))
         Text(t, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = OptColors.Alarm)
+    }
+}
+
+/** 제목 줄 오른쪽 끝의 알람 시각 ("🔔 09:00" 또는 소요 시간이 있으면 "🔔 09:00~10:00") */
+@Composable
+fun AlarmTag(todo: Todo, modifier: Modifier = Modifier) {
+    val t = todo.timeText() ?: return
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = modifier.padding(start = 8.dp)) {
+        StrokeIcon(IconPaths.BELL, OptColors.Alarm, 13.dp, strokeWidth = 2.6f)
+        Spacer(Modifier.width(3.dp))
+        Text(t, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = OptColors.Alarm, maxLines = 1, softWrap = false)
+    }
+}
+
+/** 소요 시간 고르기 칩: 없음 / 30분 / 1시간 / 1시간 30분 / 2시간 / 3시간 */
+val DURATION_CHOICES: List<Pair<String, Int?>> = listOf(
+    "없음" to null, "30분" to 30, "1시간" to 60, "1시간 30분" to 90, "2시간" to 120, "3시간" to 180,
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun DurationChips(selected: Int?, primary: Color, text: Color, fieldBg: Color, onSelect: (Int?) -> Unit) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        val choices = if (selected != null && DURATION_CHOICES.none { it.second == selected }) {
+            DURATION_CHOICES + ("${selected}분" to selected)
+        } else {
+            DURATION_CHOICES
+        }
+        choices.forEach { (label, v) ->
+            val on = v == selected
+            Text(
+                label,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (on) Color.White else text,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(if (on) primary else fieldBg)
+                    .clickable { onSelect(v) }
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+            )
+        }
     }
 }
 

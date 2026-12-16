@@ -8,13 +8,17 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
-    entities = [Todo::class, Category::class, Subtask::class, Trip::class, Diary::class, RegionMark::class],
-    version = 8,
+    entities = [
+        Todo::class, Category::class, Subtask::class, Trip::class, Diary::class, RegionMark::class,
+        Routine::class, RoutineLog::class,
+    ],
+    version = 9,
     exportSchema = false,
 )
 abstract class TodoDatabase : RoomDatabase() {
     abstract fun todoDao(): TodoDao
     abstract fun recordDao(): RecordDao
+    abstract fun routineDao(): RoutineDao
 
     companion object {
         @Volatile private var instance: TodoDatabase? = null
@@ -126,6 +130,23 @@ abstract class TodoDatabase : RoomDatabase() {
             }
         }
 
+        /** 1.5.8 → 1.5.9: 소요 시간·루틴 칸, 루틴 표 */
+        private val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE todos ADD COLUMN durationMinutes INTEGER")
+                db.execSQL("ALTER TABLE todos ADD COLUMN routineId INTEGER")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS routines (" +
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, title TEXT NOT NULL, categoryId INTEGER, " +
+                        "days INTEGER NOT NULL, alarmMinute INTEGER, startDay INTEGER NOT NULL, createdAt INTEGER NOT NULL)",
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS routine_log (" +
+                        "routineId INTEGER NOT NULL, day INTEGER NOT NULL, PRIMARY KEY(routineId, day))",
+                )
+            }
+        }
+
         /** 처음 설치할 때도 기본 카테고리를 넣어 둡니다. */
         private val seedOnCreate = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
@@ -146,7 +167,7 @@ abstract class TodoDatabase : RoomDatabase() {
                     context.applicationContext,
                     TodoDatabase::class.java,
                     "todo.db",
-                ).addMigrations(MIGRATION_1_3, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+                ).addMigrations(MIGRATION_1_3, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                     .addCallback(seedOnCreate)
                     .build().also { instance = it }
             }

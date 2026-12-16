@@ -91,7 +91,7 @@ import com.example.todo.data.Category
 import com.example.todo.data.Subtask
 import com.example.todo.data.Todo
 import com.example.todo.data.memoLines
-import com.example.todo.ui.AlarmLine
+import com.example.todo.ui.AlarmTag
 import com.example.todo.ui.CopyTodosSheet
 import com.example.todo.ui.Avatar
 import com.example.todo.ui.HintField
@@ -151,11 +151,16 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
     val collapsed by vm.settings.collapsedGroups.collectAsStateWithLifecycle()
     // 그 자리에서 할 일 추가: 입력칸을 연 묶음의 키 ("h-3", 분류 없음 "h-none"), null이면 닫힘
     var addingKey by rememberSaveable { mutableStateOf<String?>(null) }
+    // 그 자리에서 고치기: 고치는 할 일 id와 적는 제목
+    var editingId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var editText by rememberSaveable { mutableStateOf("") }
     var addText by rememberSaveable { mutableStateOf("") }
     var optionsId by rememberSaveable { mutableStateOf<Long?>(null) }
     var optionsPage by rememberSaveable { mutableStateOf<String?>(null) }
     var detailId by rememberSaveable { mutableStateOf<Long?>(null) }
     var profileOpen by rememberSaveable { mutableStateOf(false) }
+    var routineAddOpen by rememberSaveable { mutableStateOf(false) }
+    var routineListOpen by rememberSaveable { mutableStateOf(false) }
     var copyOpen by rememberSaveable { mutableStateOf(false) }
     val today = LocalDate.now()
     val groups = buildGroups(categories, visible, dayTodos)
@@ -190,6 +195,21 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
         Unit
     }
     BackHandler(enabled = addingKey != null) { closeAdd() }
+    // 그 자리에서 고치기 끝내기: 바뀐 제목이 있으면 저장
+    val finishEdit = {
+        val id = editingId
+        if (id != null) {
+            dayTodos.firstOrNull { it.id == id }?.let { vm.rename(it, editText) }
+        }
+        editingId = null
+        keyboard?.hide()
+        Unit
+    }
+    val finishEditNow by rememberUpdatedState(finishEdit)
+    BackHandler(enabled = editingId != null) {
+        editingId = null
+        keyboard?.hide()
+    }
     // 입력칸 바깥을 누르면 적던 글자는 묻지 않고 버리고 닫아요 (입력칸의 화면 위치, 바깥 누른 묶음·시각)
     var addBounds by remember { mutableStateOf<Rect?>(null) }
     var screenOrigin by remember { mutableStateOf(Offset.Zero) }
@@ -393,6 +413,11 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                         optionsPage = "SUBS"
                         optionsId = todo.id
                     },
+                    editing = if (editingId == todo.id) {
+                        InlineEdit(editText, { editText = it }, finishEdit)
+                    } else {
+                        null
+                    },
                     modifier = Modifier
                         .then(
                             if (lifted) {
@@ -404,7 +429,8 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                                 Modifier.animateItem()
                             },
                         )
-                        .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                        .padding(start = 16.dp, end = 16.dp, top = 8.dp)
+                        .then(if (editingId == todo.id) Modifier.onGloballyPositioned { addBounds = it.boundsInRoot() } else Modifier),
                 )
             }
             // 그 자리에서 할 일 추가 (끄는 중에는 숨겨요)
@@ -489,12 +515,13 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    val key = addingKey ?: return@awaitEachGesture
                     val inside = addBounds?.contains(screenOrigin + down.position) == true
-                    if (!inside) {
-                        closedByTap = key to System.currentTimeMillis()
-                        closeAdd()
-                    }
+                    if (inside) return@awaitEachGesture
+                    // 고치던 제목은 바깥을 누르면 저장하고 끝내요
+                    if (editingId != null) finishEditNow()
+                    val key = addingKey ?: return@awaitEachGesture
+                    closedByTap = key to System.currentTimeMillis()
+                    closeAdd()
                 }
             },
     ) {
@@ -520,7 +547,7 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                             .verticalScroll(rememberScrollState())
                             .padding(bottom = 20.dp),
                     ) {
-                        HeaderA(today, selectedDate, dayTodos, monthProgress, name, intro, onProfile = { profileOpen = true })
+                        HeaderA(today, selectedDate, dayTodos, monthProgress, name, intro, onProfile = { profileOpen = true }, onRoutineAdd = { routineAddOpen = true }, onRoutineList = { routineListOpen = true })
                         calendarCard()
                     }
                     VerticalDivider(color = A.Divider)
@@ -551,7 +578,7 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                         contentPadding = PaddingValues(bottom = 188.dp),
                     ) {
                         item(key = "header") {
-                            HeaderA(today, selectedDate, dayTodos, monthProgress, name, intro, onProfile = { profileOpen = true })
+                            HeaderA(today, selectedDate, dayTodos, monthProgress, name, intro, onProfile = { profileOpen = true }, onRoutineAdd = { routineAddOpen = true }, onRoutineList = { routineListOpen = true })
                         }
                         item(key = "calendar") { calendarCard() }
                         todoItems()
@@ -573,8 +600,11 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
             look = LookA,
             startPage = optionsPage,
             onEdit = {
+                // 새 창 대신 목록의 그 카드에서 바로 고쳐요
                 optionsId = null
-                detailId = options.id
+                closeAdd()
+                editText = options.title
+                editingId = options.id
             },
             onDismiss = { optionsId = null },
         )
@@ -592,6 +622,18 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
     }
 
     if (profileOpen) ProfileSheet(vm, LookA) { profileOpen = false }
+    if (routineAddOpen) RoutineAddSheet(categories, onAdd = vm::addRoutine, onDismiss = { routineAddOpen = false })
+    if (routineListOpen) {
+        RoutineListSheet(
+            vm = vm,
+            categories = categories,
+            onAdd = {
+                routineListOpen = false
+                routineAddOpen = true
+            },
+            onDismiss = { routineListOpen = false },
+        )
+    }
 
     if (copyOpen && dayTodos.isNotEmpty()) {
         CopyTodosSheet(
@@ -624,14 +666,31 @@ private fun HeaderA(
     name: String,
     intro: String,
     onProfile: () -> Unit,
+    onRoutineAdd: () -> Unit,
+    onRoutineList: () -> Unit,
 ) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
+            .background(A.Header),
+    ) {
+    // 날짜 위 작은 줄: 오른쪽 끝 ☰ (루틴 추가 · 루틴 목록)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
-            .background(A.Header)
-            .padding(start = 20.dp, end = 16.dp, top = 10.dp, bottom = 40.dp),
+            .height(36.dp)
+            .padding(end = 8.dp),
+    ) {
+        Spacer(Modifier.weight(1f))
+        RoutineMenuButton(onAdd = onRoutineAdd, onList = onRoutineList)
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 20.dp, end = 16.dp, top = 0.dp, bottom = 40.dp),
     ) {
         Column(Modifier.weight(1f)) {
             Text(
@@ -687,6 +746,7 @@ private fun HeaderA(
             what = "${month.month.year}년 ${month.month.monthValue}월",
             color = RateMint,
         )
+    }
     }
 }
 
@@ -815,6 +875,7 @@ private fun TodoCardA(
     onToggleSub: (Subtask) -> Unit,
     onAddSub: () -> Unit,
     modifier: Modifier = Modifier,
+    editing: InlineEdit? = null,
 ) {
     val shape = RoundedCornerShape(16.dp)
     val memo = todo.memoLines()
@@ -848,20 +909,48 @@ private fun TodoCardA(
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f).padding(top = 2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    if (todo.starred) {
-                        Text("★ ", fontSize = 15.sp, color = Color(0xFFE67700))
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        if (todo.starred) {
+                            Text("★ ", fontSize = 15.sp, color = Color(0xFFE67700))
+                        }
+                        if (editing != null) {
+                            // 그 자리에서 제목 고치기: 완료를 누르면 저장
+                            val focus = remember { FocusRequester() }
+                            LaunchedEffect(Unit) {
+                                delay(120)
+                                runCatching { focus.requestFocus() }
+                            }
+                            HintField(
+                                value = editing.text,
+                                onValueChange = editing.onText,
+                                hint = "무엇을 할까요?",
+                                textColor = A.Text,
+                                hintColor = A.Sub,
+                                cursorColor = color,
+                                focusRequester = focus,
+                                onDone = editing.onDone,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(A.Bg)
+                                    .border(1.5.dp, color.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                        } else {
+                            Text(
+                                todo.title,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = A.Text,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                            SubsBadge(subs, color)
+                        }
                     }
-                    Text(
-                        todo.title,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = A.Text,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
-                    SubsBadge(subs, color)
+                    // 알람 시각은 제목 줄 오른쪽 끝에
+                    if (editing == null) AlarmTag(todo)
                 }
                 TripTagLine(todo)
-                AlarmLine(todo)
                 memo.forEach { line ->
                     Text(
                         "· $line",
@@ -893,6 +982,9 @@ private fun TodoCardA(
         }
     }
 }
+
+/** 카드에서 그 자리에서 제목 고치기 상태 */
+private class InlineEdit(val text: String, val onText: (String) -> Unit, val onDone: () -> Unit)
 
 /** 묶음 제목줄: 알약(색 점 + 이름) + "완료/전체" + 접기 화살표 + 오른쪽 + 버튼. 이름 쪽을 누르면 접고 펼쳐요 */
 @Composable

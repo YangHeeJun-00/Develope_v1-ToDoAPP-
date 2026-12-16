@@ -53,7 +53,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.todo.data.Category
 import com.example.todo.data.Todo
-import com.example.todo.data.alarmText
+import com.example.todo.data.timeText
+import com.example.todo.ui.DurationChips
 import com.example.todo.ui.HintField
 import com.example.todo.ui.TodoOptionsSheet
 import com.example.todo.ui.TodoViewModel
@@ -83,6 +84,9 @@ private val HOUR_HEIGHT = 64.dp
 
 /** 시간표에서 할 일 한 칸이 차지하는 시간(분): 이 안에 겹치면 옆으로 나눠 놓아요 */
 private const val SLOT_MINUTES = 50
+
+/** 시간표에서 할 일 칸의 길이(분): 소요 시간이 있으면 그만큼(최소 30분), 없으면 기본 칸 */
+private fun Todo.spanMinutes(): Int = (durationMinutes ?: SLOT_MINUTES).coerceIn(30, 24 * 60)
 
 /**
  * 캘린더: 하루를 한 쪽으로 보여 줘요.
@@ -153,7 +157,7 @@ fun CalendarA(vm: TodoViewModel, modifier: Modifier = Modifier) {
             date = LocalDate.ofEpochDay(day),
             hour = addHour,
             categories = categories,
-            onAdd = { title, cat -> vm.addTodoAt(LocalDate.ofEpochDay(day), title, cat, addHour * 60) },
+            onAdd = { title, cat, dur -> vm.addTodoAt(LocalDate.ofEpochDay(day), title, cat, addHour * 60, dur) },
             onDismiss = { addDay = null },
         )
     }
@@ -496,7 +500,7 @@ private fun WeekGrid(
                                 modifier = Modifier
                                     .offset(x = 2.dp + (w + 2.dp) * col, y = HOUR_HEIGHT * (minute / 60f) + 1.dp)
                                     .width(w)
-                                    .height(HOUR_HEIGHT * (SLOT_MINUTES / 60f) - 2.dp)
+                                    .height(HOUR_HEIGHT * (t.spanMinutes() / 60f) - 2.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(bg)
                                     .border(1.dp, fg.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
@@ -506,7 +510,7 @@ private fun WeekGrid(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     CheckDot(t.isDone, fg, 14.dp) { onToggle(t) }
                                     Spacer(Modifier.width(3.dp))
-                                    Text(t.alarmText().orEmpty(), fontSize = 10.sp, color = fg, maxLines = 1)
+                                    Text(t.timeText().orEmpty(), fontSize = 10.sp, color = fg, maxLines = 1)
                                 }
                                 Text(t.title, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = A.Text, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 13.sp)
                             }
@@ -659,17 +663,18 @@ private fun DayTimeline(
                     modifier = Modifier
                         .offset(x = labelWidth + (w + 4.dp) * col, y = HOUR_HEIGHT * (minute / 60f) + 1.dp)
                         .width(w)
-                        .height(HOUR_HEIGHT * (SLOT_MINUTES / 60f) - 2.dp)
+                        .height(HOUR_HEIGHT * (t.spanMinutes() / 60f) - 2.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(bg)
                         .clickable { onOpen(t) }
                         .padding(6.dp),
                 ) {
-                    Box(Modifier.width(3.dp).height(HOUR_HEIGHT * (SLOT_MINUTES / 60f) - 14.dp).clip(CircleShape).background(fg))
+                    Box(Modifier.width(3.dp).height(HOUR_HEIGHT * (t.spanMinutes() / 60f) - 14.dp).clip(CircleShape).background(fg))
                     Spacer(Modifier.width(6.dp))
                     Column(Modifier.weight(1f)) {
                         Text(t.title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = A.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(t.alarmText().orEmpty(), fontSize = 11.sp, color = fg)
+                        // 소요 시간이 있으면 "09:00~10:30"
+                        Text(t.timeText().orEmpty(), fontSize = 11.sp, color = fg)
                     }
                     CheckDot(t.isDone, fg, 18.dp) { onToggle(t) }
                 }
@@ -731,9 +736,10 @@ private fun layoutSlots(timed: List<Todo>): List<Triple<Todo, Int, Int>> {
         val start = t.alarmMinute ?: 0
         if (start >= clusterEnd) flush()
         val col = colEnds.indexOfFirst { it <= start }.let { if (it < 0) colEnds.size else it }
-        if (col == colEnds.size) colEnds += start + SLOT_MINUTES else colEnds[col] = start + SLOT_MINUTES
+        val end = start + t.spanMinutes()
+        if (col == colEnds.size) colEnds += end else colEnds[col] = end
         cluster += t to col
-        clusterEnd = maxOf(clusterEnd, start + SLOT_MINUTES)
+        clusterEnd = maxOf(clusterEnd, end)
     }
     flush()
     return result
@@ -746,11 +752,12 @@ private fun AddAtDialog(
     date: LocalDate,
     hour: Int,
     categories: List<Category>,
-    onAdd: (String, Long?) -> Unit,
+    onAdd: (String, Long?, Int?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var title by rememberSaveable { mutableStateOf("") }
     var categoryId by rememberSaveable { mutableStateOf(categories.firstOrNull()?.id) }
+    var duration by rememberSaveable { mutableStateOf<Int?>(60) }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         delay(150)
@@ -758,7 +765,7 @@ private fun AddAtDialog(
     }
     val submit = {
         if (title.isNotBlank()) {
-            onAdd(title, categoryId)
+            onAdd(title, categoryId, duration)
             onDismiss()
         }
     }
@@ -814,6 +821,11 @@ private fun AddAtDialog(
                         }
                     }
                 }
+                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(4.dp))
+                Text("소요 시간", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = A.Sub)
+                Spacer(Modifier.height(6.dp))
+                DurationChips(duration, A.Primary, A.Text, A.Bg) { duration = it }
                 Spacer(Modifier.height(10.dp))
                 Text("정한 시각에 알림도 와요", fontSize = 12.sp, color = A.Sub)
             }

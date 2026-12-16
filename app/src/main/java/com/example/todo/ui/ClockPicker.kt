@@ -1,5 +1,8 @@
 package com.example.todo.ui
 
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -73,6 +76,8 @@ fun ClockPicker(
     var hFocused by remember { mutableStateOf(false) }
     var mFocused by remember { mutableStateOf(false) }
     val minuteFocus = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
 
     fun publish() = onMinuteChange(hour * 60 + minute)
 
@@ -148,6 +153,10 @@ fun ClockPicker(
                     }
                 },
                 modifier = Modifier.focusRequester(minuteFocus),
+                onNext = {
+                    focusManager.clearFocus()
+                    keyboard?.hide()
+                },
             )
         }
         Spacer(Modifier.height(4.dp))
@@ -175,6 +184,7 @@ private fun TimeField(
     onFocus: (Boolean) -> Unit,
     onChange: (TextFieldValue) -> Unit,
     modifier: Modifier,
+    onNext: (() -> Unit)? = null,
 ) {
     BasicTextField(
         value = value,
@@ -188,6 +198,8 @@ private fun TimeField(
         ),
         cursorBrush = SolidColor(look.primary),
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Next),
+        // 분 칸에서 "다음"을 누르면 입력을 끝내고 키보드를 내려요
+        keyboardActions = if (onNext != null) KeyboardActions(onNext = { onNext() }) else KeyboardActions.Default,
         modifier = modifier
             .width(88.dp)
             .clip(RoundedCornerShape(16.dp))
