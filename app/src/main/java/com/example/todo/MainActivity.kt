@@ -8,6 +8,10 @@ import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.todo.data.Account
 import com.example.todo.data.Alarms
+import com.example.todo.data.Cloud
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import com.example.todo.data.Reminders
 import com.example.todo.data.TodoDatabase
 import kotlinx.coroutines.CoroutineScope
@@ -24,8 +28,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val settings = SettingsStore.get(this)
-        // 로그인(Firebase) 준비
+        // 로그인(Firebase) 준비. 로그인돼 있으면 계정 기록을 확인해요 (처음이면 저장, 다른 폰 기록이 새것이면 물어봐요)
         Account.init(this)
+        val appCtx = applicationContext
+        lifecycleScope.launch {
+            Account.user.map { it?.uid }.distinctUntilChanged().collect { uid ->
+                Cloud.init(appCtx)
+                if (uid != null) Cloud.check(appCtx)
+            }
+        }
         // 리마인더 알람이 앱 업데이트 등으로 지워졌을 수 있어 열 때마다 다시 걸어 둬요
         Reminders.syncAll(this)
         // 할 일 알람도 다시 걸어 둬요 (백업을 복원했거나 업데이트로 알람이 지워졌을 때)
@@ -43,5 +54,11 @@ class MainActivity : ComponentActivity() {
                 AppRoot()
             }
         }
+    }
+
+    /** 화면에서 나갈 때(홈 버튼, 다른 앱으로) 바뀐 게 있으면 계정에 저장해요 */
+    override fun onStop() {
+        super.onStop()
+        if (!isChangingConfigurations) Cloud.autoSave(applicationContext)
     }
 }

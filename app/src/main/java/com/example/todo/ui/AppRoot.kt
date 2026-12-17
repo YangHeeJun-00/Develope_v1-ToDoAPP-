@@ -44,6 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.todo.ui.a.CalendarA
 import com.example.todo.ui.a.HomeA
+import com.example.todo.ui.a.CloudOfferDialog
 import com.example.todo.ui.a.MeA
 import com.example.todo.ui.theme.A
 import com.example.todo.ui.theme.CurrentLook
@@ -113,6 +114,8 @@ fun AppRoot() {
         // 기록 창 · 새 여행 · 여행 모아보기 (홈과 지도에서 같이 써요)
         RecordsOverlays(vm, records, CurrentLook, sundayFirst)
     }
+    // 계정에 다른 폰에서 저장한 기록이 있으면 불러올지 물어봐요
+    CloudOfferDialog()
 }
 
 /** 아래 메뉴: 아이콘 + 이름을 작게 (높이 56dp, 일반 폰·폴드 같이).

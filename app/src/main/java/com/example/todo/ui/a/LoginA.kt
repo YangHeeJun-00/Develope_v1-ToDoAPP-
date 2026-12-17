@@ -114,13 +114,9 @@ fun LoginA(modifier: Modifier = Modifier, onBack: () -> Unit) {
                     Text(u.name, fontSize = 14.sp, color = A.Sub)
                 }
             }
-            Spacer(Modifier.height(10.dp))
-            Text(
-                "지금은 로그인만 돼요. 할 일을 계정에 저장해 다른 폰에서 불러오는 기능은 다음 업데이트에서 붙일게요.",
-                fontSize = 13.sp,
-                lineHeight = 19.sp,
-                color = A.Sub,
-            )
+            Spacer(Modifier.height(12.dp))
+            // 계정에 저장 / 계정에서 불러오기
+            CloudCard()
             Spacer(Modifier.height(20.dp))
             WideButton("로그아웃", filled = false, enabled = !busy) {
                 scope.launch { Account.signOut(context) }

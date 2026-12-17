@@ -7,6 +7,9 @@ import com.example.todo.MainActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.InputStream
+import java.io.OutputStream
+import java.security.MessageDigest
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
@@ -29,27 +32,56 @@ object Backup {
 
     /** 백업 파일에 넣어 저장해요. 성공하면 담은 사진 수, 실패하면 예외 */
     suspend fun export(context: Context, uri: Uri): Int = withContext(Dispatchers.IO) {
-        val db = TodoDatabase.get(context)
-        // 쓰는 중이던 내용(WAL)을 DB 파일에 모두 옮겨 담아요
-        db.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(FULL)").use { it.moveToFirst() }
-        val dbFile = context.getDatabasePath(DB_NAME)
+        context.contentResolver.openOutputStream(uri, "wt")?.use { out -> writeZip(context, out) }
+            ?: error("파일을 열 수 없어요")
+    }
+
+    /** 쓰는 중이던 내용(WAL)을 DB 파일에 모두 옮겨 담아요 */
+    private fun checkpoint(context: Context) {
+        TodoDatabase.get(context).openHelper.writableDatabase
+            .query("PRAGMA wal_checkpoint(FULL)").use { it.moveToFirst() }
+    }
+
+    /** 백업에 담기는 파일들 (zip 안 이름 to 파일). 사진은 이름 순서 */
+    private fun entries(context: Context): List<Pair<String, File>> = buildList {
+        add(E_DB to context.getDatabasePath(DB_NAME))
+        prefsFile(context).takeIf { it.exists() }?.let { add(E_PREFS to it) }
+        photosDir(context).listFiles()?.filter { it.isFile }?.sortedBy { it.name }?.forEach { add(E_PHOTO + it.name to it) }
+    }
+
+    /** 백업 zip을 out에 써요 (IO 스레드에서). 담은 사진 수를 돌려줘요 */
+    fun writeZip(context: Context, out: OutputStream): Int {
+        checkpoint(context)
         var photos = 0
-        context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
-            ZipOutputStream(out.buffered()).use { zip ->
-                fun put(name: String, file: File) {
-                    zip.putNextEntry(ZipEntry(name))
-                    file.inputStream().use { it.copyTo(zip) }
-                    zip.closeEntry()
-                }
-                put(E_DB, dbFile)
-                prefsFile(context).takeIf { it.exists() }?.let { put(E_PREFS, it) }
-                photosDir(context).listFiles()?.filter { it.isFile }?.forEach {
-                    put(E_PHOTO + it.name, it)
-                    photos++
+        ZipOutputStream(out.buffered()).use { zip ->
+            entries(context).forEach { (name, file) ->
+                zip.putNextEntry(ZipEntry(name))
+                file.inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+                if (name.startsWith(E_PHOTO)) photos++
+            }
+        }
+        return photos
+    }
+
+    /** 지금 데이터의 지문 (바뀐 게 있는지 비교용, IO 스레드에서) */
+    fun contentHash(context: Context): String {
+        checkpoint(context)
+        val md = MessageDigest.getInstance("SHA-256")
+        entries(context).forEach { (name, file) ->
+            md.update(name.toByteArray())
+            md.update(0)
+            file.inputStream().use { input ->
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    md.update(buf, 0, n)
                 }
             }
-        } ?: error("파일을 열 수 없어요")
-        photos
+            md.update(0)
+        }
+        return md.digest().joinToString("") { "%02x".format(it) }
     }
 
     /**
@@ -57,9 +89,15 @@ object Backup {
      * 백업 파일이 아니면 아무것도 바꾸지 않고 예외를 던져요.
      */
     suspend fun restore(context: Context, uri: Uri) = withContext(Dispatchers.IO) {
+        context.contentResolver.openInputStream(uri)?.use { input -> restoreFrom(context, input) }
+            ?: error("파일을 열 수 없어요")
+    }
+
+    /** 백업 zip 내용(input)으로 지금 데이터를 바꿔요 (IO 스레드에서) */
+    fun restoreFrom(context: Context, input: InputStream) {
         // 1) 임시 폴더에 풀어서 먼저 확인
         val tmp = File(context.cacheDir, "restore").apply { deleteRecursively(); mkdirs() }
-        context.contentResolver.openInputStream(uri)?.use { input ->
+        run {
             ZipInputStream(input.buffered()).use { zip ->
                 while (true) {
                     val e = zip.nextEntry ?: break
@@ -73,7 +111,7 @@ object Backup {
                     zip.closeEntry()
                 }
             }
-        } ?: error("파일을 열 수 없어요")
+        }
         val newDb = File(tmp, E_DB)
         val header = if (newDb.exists()) newDb.inputStream().use { s -> ByteArray(16).also { s.read(it) } } else null
         if (header == null || String(header, Charsets.US_ASCII) != "SQLite format 3\u0000") {
