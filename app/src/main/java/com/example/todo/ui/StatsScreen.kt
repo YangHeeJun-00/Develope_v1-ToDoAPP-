@@ -585,3 +585,137 @@ private fun Tile(title: String, value: String, sub: String, modifier: Modifier) 
         Text(sub, fontSize = 11.sp, color = A.Sub, maxLines = 1)
     }
 }
+
+// ───────────────────────── 내 정보의 통계 칸 ─────────────────────────
+
+/**
+ * 내 정보 화면의 통계 칸: 이번 주 달성률, 지난주와 비교, 날마다 끝낸 일 막대.
+ * 누르면 통계 화면이 열려요.
+ */
+@Composable
+fun StatsPreview(vm: TodoViewModel, onOpen: () -> Unit) {
+    val sundayFirst by vm.settings.weekStartsSunday.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val today = remember { LocalDate.now() }
+    val period = periodOf(today, false, sundayFirst)
+    val todos by remember(vm, period) { vm.todosIn(period.shift(-1).from, period.to) }
+        .collectAsStateWithLifecycle(initialValue = emptyList())
+    val stats = remember(todos, categories, period) { statsOf(period, todos, categories) }
+    val prev = remember(todos, categories, period) { statsOf(period.shift(-1), todos, categories) }
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen)
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(36.dp).clip(CircleShape).background(A.LightBlue),
+            ) {
+                androidx.compose.material3.Icon(
+                    AppIcons.Stats,
+                    contentDescription = null,
+                    tint = A.Primary,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("통계", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = A.Text)
+                Text("이번 주 · ${period.label(today)}", fontSize = 13.sp, color = A.Sub)
+            }
+            Text("›", fontSize = 22.sp, color = A.Sub)
+        }
+
+        Spacer(Modifier.height(14.dp))
+        // 달성률 + 완료 수 + 지난주와 비교
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (stats.total == 0) "–" else "${stats.percent}%",
+                fontSize = 32.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = A.Primary,
+            )
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(
+                    if (stats.total == 0) "이번 주 할 일이 아직 없어요" else "완료 ${stats.done} / ${stats.total}",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = A.Text,
+                )
+                val diff = stats.percent - prev.percent
+                Text(
+                    when {
+                        stats.total == 0 || prev.total == 0 -> "다 끝낸 날 ${stats.perfectDays}일"
+                        diff > 0 -> "지난주보다 ${diff}%p 올랐어요"
+                        diff < 0 -> "지난주보다 ${-diff}%p 낮아요"
+                        else -> "지난주와 같아요"
+                    },
+                    fontSize = 13.sp,
+                    color = if (diff > 0 && prev.total > 0 && stats.total > 0) A.Primary else A.Sub,
+                )
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        MiniWeekBars(stats.days, today)
+    }
+}
+
+/** 한 주 막대: 연한 막대가 그날 할 일 수, 진한 부분이 끝낸 수 */
+@Composable
+private fun MiniWeekBars(days: List<DayCount>, today: LocalDate) {
+    val max = (days.maxOfOrNull { it.total } ?: 0).coerceAtLeast(1)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        days.forEach { d ->
+            val isToday = d.date == today
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f)) {
+                Text(
+                    if (d.total == 0) "" else "${d.done}",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = A.Sub,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.height(3.dp))
+                Box(
+                    contentAlignment = Alignment.BottomCenter,
+                    modifier = Modifier.fillMaxWidth().height(64.dp),
+                ) {
+                    if (d.total == 0) {
+                        Box(Modifier.fillMaxWidth(0.55f).height(4.dp).clip(CircleShape).background(A.Divider))
+                    } else {
+                        Box(
+                            contentAlignment = Alignment.BottomCenter,
+                            modifier = Modifier
+                                .fillMaxWidth(0.55f)
+                                .fillMaxHeight(d.total.toFloat() / max)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(A.LightBlue),
+                        ) {
+                            if (d.done > 0) {
+                                Box(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .fillMaxHeight(d.done.toFloat() / d.total)
+                                        .background(A.Primary),
+                                )
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(5.dp))
+                Text(
+                    d.date.koDayShort(),
+                    fontSize = 12.sp,
+                    fontWeight = if (isToday) FontWeight.ExtraBold else FontWeight.Medium,
+                    color = if (isToday) A.Primary else A.Sub,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}

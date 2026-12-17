@@ -58,6 +58,11 @@ data class ReleaseNote(val version: String, val title: String, val note: String)
 /** 업데이트 내역 (새 버전을 낼 때 맨 위에 추가) */
 val ReleaseNotes = listOf(
     ReleaseNote(
+        "0.5.15",
+        "내 정보에 이번 주 그래프",
+        "내 정보의 통계 칸을 넓혀서 이번 주 달성률, 지난주와 비교, 요일마다 끝낸 일 막대 그래프를 바로 보여 줘요. 누르면 전체 통계가 열려요."
+    ),
+    ReleaseNote(
         "0.5.14",
         "일본 지역별 기록",
         "세계 지도 > 아시아에서 일본을 누르면 47개 도도부현으로 나뉜 일본 지도가 열려요. 지역마다 색과 사진, 메모를 넣을 수 있어요.\n" +

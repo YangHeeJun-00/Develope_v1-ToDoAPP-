@@ -43,6 +43,7 @@ import com.example.todo.ui.Avatar
 import com.example.todo.ui.INTRO_HINT
 import com.example.todo.ui.NAME_HINT
 import com.example.todo.ui.ProfileSheet
+import com.example.todo.ui.StatsPreview
 import com.example.todo.ui.StatsScreen
 import com.example.todo.ui.TodoViewModel
 import com.example.todo.ui.theme.A
@@ -193,30 +194,9 @@ private fun MeMain(
             }
         }
 
-        // 통계
+        // 통계: 이번 주 달성률과 날마다 막대 (누르면 통계 화면)
         Spacer(Modifier.height(16.dp))
-        Card {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 64.dp)
-                    .clickable(onClick = onStats)
-                    .padding(horizontal = 16.dp),
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(36.dp).clip(CircleShape).background(A.LightBlue),
-                ) { Icon(AppIcons.Stats, contentDescription = null, tint = A.Primary, modifier = Modifier.size(20.dp)) }
-                Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                    Text("통계", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = A.Text)
-                    Spacer(Modifier.height(2.dp))
-                    Text("주·월 달성률, 연속 달성, 카테고리별 기록", fontSize = 13.sp, color = A.Sub)
-                }
-                Text("›", fontSize = 22.sp, color = A.Sub)
-            }
-        }
+        Card { StatsPreview(vm, onStats) }
     }
 }
 
