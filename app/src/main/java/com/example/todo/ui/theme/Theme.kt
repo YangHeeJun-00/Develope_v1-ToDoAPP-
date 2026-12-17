@@ -78,11 +78,8 @@ object A {
     fun cat(code: Int?): Pair<Color, Color> {
         if (code == null) return None
         // 1.5.10: 카테고리 색은 글자에만, 글자 뒤 바탕은 모든 카테고리가 같은 옅은 회색
-        if (code < 0) {
-            val rgb = code and 0xFFFFFF
-            val fg = Color(catColorCode(readableOnWhite(rgb)))
-            return brightFg(fg) to CatBg
-        }
+        // 1.5.11: 직접 고른 색은 어둡게 고치지 않고 고른 색 그대로 글자에 써요 (카테고리 관리의 색 점과 같은 색)
+        if (code < 0) return Color(code) to CatBg
         val (fg, _) = CatLight[code.mod(CatLight.size)]
         return brightFg(fg) to CatBg
     }
