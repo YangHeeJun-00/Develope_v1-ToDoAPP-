@@ -140,7 +140,7 @@ private fun BottomBar(current: Page, onSelect: (Page) -> Unit) {
                         .fillMaxHeight()
                         .selectable(selected = on, role = Role.Tab, onClick = { onSelect(p) }),
                 ) {
-                    // 0.5.10: 그림만 (이름은 읽어 주기용으로만)
+                    // 1.5.10: 그림만 (이름은 읽어 주기용으로만)
                     Icon(p.icon, contentDescription = p.label, tint = tint, modifier = Modifier.size(26.dp))
                 }
             }
