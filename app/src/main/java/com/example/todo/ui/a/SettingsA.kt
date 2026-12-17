@@ -96,7 +96,7 @@ private val THEME_MODES = listOf("시스템 설정 따르기", "밝게", "어둡
 
 /** 설정: 흰 카드 안에 60dp 행들 */
 @Composable
-fun SettingsA(vm: TodoViewModel, modifier: Modifier = Modifier) {
+fun SettingsA(vm: TodoViewModel, modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
     // 하위 화면: "category" 카테고리 관리, "feedback" 의견 보내기, "history" 업데이트 히스토리 지도
     var sub by rememberSaveable { mutableStateOf<String?>(null) }
     var profileOpen by rememberSaveable { mutableStateOf(false) }
@@ -114,6 +114,7 @@ fun SettingsA(vm: TodoViewModel, modifier: Modifier = Modifier) {
             onHistory = { sub = "history" },
             onReminder = { sub = "reminder" },
             onProfile = { profileOpen = true },
+            onBack = onBack,
         )
     }
     if (profileOpen) ProfileSheet(vm, LookA) { profileOpen = false }
@@ -128,6 +129,7 @@ private fun SettingsMainA(
     onHistory: () -> Unit,
     onReminder: () -> Unit,
     onProfile: () -> Unit,
+    onBack: (() -> Unit)? = null,
 ) {
     val reminders by vm.settings.reminders.collectAsStateWithLifecycle()
     val calendarShowsTodos by vm.settings.calendarShowsTodos.collectAsStateWithLifecycle()
@@ -149,7 +151,19 @@ private fun SettingsMainA(
             .statusBarsPadding()
             .padding(horizontal = 20.dp, vertical = 16.dp),
     ) {
-        Text("설정", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = A.Text)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (onBack != null) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onBack),
+                ) { Text("‹", fontSize = 28.sp, color = A.Text) }
+                Spacer(Modifier.width(4.dp))
+            }
+            Text("설정", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = A.Text)
+        }
 
         SectionLabel("계정")
         CardA {

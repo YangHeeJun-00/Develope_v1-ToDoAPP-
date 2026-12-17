@@ -77,15 +77,18 @@ object A {
      */
     fun cat(code: Int?): Pair<Color, Color> {
         if (code == null) return None
+        // 1.5.10: 카테고리 색은 글자에만, 글자 뒤 바탕은 모든 카테고리가 같은 옅은 회색
         if (code < 0) {
             val rgb = code and 0xFFFFFF
             val fg = Color(catColorCode(readableOnWhite(rgb)))
-            val bg = Color(catColorCode(mixRgbInt(rgb, 0xFFFFFF, 0.85f)))
-            return brightFg(fg) to softBg(fg, bg)
+            return brightFg(fg) to CatBg
         }
-        val (fg, bg) = CatLight[code.mod(CatLight.size)]
-        return brightFg(fg) to softBg(fg, bg)
+        val (fg, _) = CatLight[code.mod(CatLight.size)]
+        return brightFg(fg) to CatBg
     }
+
+    /** 카테고리 글자 뒤 바탕: 옅은 회색 고정 */
+    val CatBg: Color get() = dk(Color(0xFFF0F1F4), Color(0xFF2A2E3E))
 
     /** 점·색상 칸에 보이는 카테고리 색: 고른 색은 고른 그대로, 정해 둔 색은 글자색 */
     fun catSwatch(code: Int?): Color = if (code != null && code < 0) Color(catColorCode(code)) else cat(code).first

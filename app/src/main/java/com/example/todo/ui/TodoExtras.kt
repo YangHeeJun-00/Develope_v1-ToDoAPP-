@@ -43,6 +43,12 @@ import com.example.todo.data.Subtask
 import com.example.todo.data.Todo
 import com.example.todo.data.alarmText
 import com.example.todo.data.timeText
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -93,17 +99,21 @@ val DURATION_CHOICES: List<Pair<String, Int?>> = listOf(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun DurationChips(selected: Int?, primary: Color, text: Color, fieldBg: Color, onSelect: (Int?) -> Unit) {
+    // "직접": 시간·분을 숫자로 적어 원하는 만큼 정해요 (최대 24시간)
+    var custom by remember { mutableStateOf(selected != null && DURATION_CHOICES.none { it.second == selected }) }
+    var hText by remember { mutableStateOf(if (custom && selected != null) "${selected / 60}" else "") }
+    var mText by remember { mutableStateOf(if (custom && selected != null) "${selected % 60}" else "") }
+    fun publish() {
+        val total = ((hText.toIntOrNull() ?: 0) * 60 + (mText.toIntOrNull() ?: 0)).coerceAtMost(24 * 60)
+        onSelect(if (total > 0) total else null)
+    }
+    Column {
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        val choices = if (selected != null && DURATION_CHOICES.none { it.second == selected }) {
-            DURATION_CHOICES + ("${selected}분" to selected)
-        } else {
-            DURATION_CHOICES
-        }
-        choices.forEach { (label, v) ->
-            val on = v == selected
+        DURATION_CHOICES.forEach { (label, v) ->
+            val on = !custom && v == selected
             Text(
                 label,
                 fontSize = 13.sp,
@@ -112,11 +122,66 @@ fun DurationChips(selected: Int?, primary: Color, text: Color, fieldBg: Color, o
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
                     .background(if (on) primary else fieldBg)
-                    .clickable { onSelect(v) }
+                    .clickable {
+                        custom = false
+                        onSelect(v)
+                    }
                     .padding(horizontal = 12.dp, vertical = 7.dp),
             )
         }
+        Text(
+            "직접",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            color = if (custom) Color.White else text,
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (custom) primary else fieldBg)
+                .clickable {
+                    custom = true
+                    if (selected != null) {
+                        hText = "${selected / 60}"
+                        mText = "${selected % 60}"
+                    }
+                    publish()
+                }
+                .padding(horizontal = 12.dp, vertical = 7.dp),
+        )
     }
+    if (custom) {
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            NumberBox(hText, primary, text, fieldBg) {
+                hText = it.filter(Char::isDigit).take(2)
+                publish()
+            }
+            Text(" 시간  ", fontSize = 14.sp, color = text)
+            NumberBox(mText, primary, text, fieldBg) {
+                mText = it.filter(Char::isDigit).take(3)
+                publish()
+            }
+            Text(" 분", fontSize = 14.sp, color = text)
+        }
+    }
+    }
+}
+
+@Composable
+private fun NumberBox(value: String, primary: Color, text: Color, fieldBg: Color, onChange: (String) -> Unit) {
+    BasicTextField(
+        value = value,
+        onValueChange = onChange,
+        singleLine = true,
+        textStyle = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.Bold, color = text, textAlign = TextAlign.Center),
+        cursorBrush = SolidColor(primary),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        modifier = Modifier
+            .width(56.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(fieldBg)
+            .border(1.5.dp, primary.copy(alpha = 0.5f), RoundedCornerShape(10.dp))
+            .padding(vertical = 8.dp),
+    )
 }
 
 /** 제목 옆 하위 할 일 개수 배지 "2/3" */

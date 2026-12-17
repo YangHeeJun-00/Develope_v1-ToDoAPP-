@@ -44,7 +44,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.todo.ui.a.CalendarA
 import com.example.todo.ui.a.HomeA
-import com.example.todo.ui.a.SettingsA
+import com.example.todo.ui.a.MeA
 import com.example.todo.ui.theme.A
 import com.example.todo.ui.theme.CurrentLook
 import com.example.todo.ui.theme.ThemeState
@@ -53,8 +53,8 @@ enum class Page(val label: String, val icon: ImageVector) {
     HOME("홈", AppIcons.Home),
     CALENDAR("캘린더", AppIcons.Calendar),
     MAP("지도", AppIcons.Map),
-    STATS("통계", AppIcons.Stats),
-    SETTINGS("설정", AppIcons.Settings),
+    /** 내 정보: 로그인 상태 + 통계, 오른쪽 위 톱니바퀴 → 설정 */
+    ME("내 정보", AppIcons.Person),
 }
 
 /** 앱 뼈대: 하단 메뉴(홈 / 지도 / 통계 / 설정)와 그 위의 화면 */
@@ -103,12 +103,11 @@ fun AppRoot() {
                 Page.HOME -> HomeA(vm, records, m)
                 Page.CALENDAR -> CalendarA(vm, m)
                 Page.MAP -> MapScreen(vm, records, m)
-                Page.STATS -> StatsScreen(vm, m) { date ->
-                    // 막대를 누르면 그날 할 일로
+                Page.ME -> MeA(vm, m) { date ->
+                    // 통계 막대를 누르면 그날 할 일로
                     vm.selectDate(date)
                     page = Page.HOME
                 }
-                Page.SETTINGS -> SettingsA(vm, m)
             }
         }
         // 기록 창 · 새 여행 · 여행 모아보기 (홈과 지도에서 같이 써요)
@@ -141,15 +140,8 @@ private fun BottomBar(current: Page, onSelect: (Page) -> Unit) {
                         .fillMaxHeight()
                         .selectable(selected = on, role = Role.Tab, onClick = { onSelect(p) }),
                 ) {
-                    Icon(p.icon, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
-                    Spacer(Modifier.height(2.dp))
-                    Text(
-                        p.label,
-                        color = tint,
-                        fontSize = 11.sp,
-                        fontWeight = if (on) FontWeight.Bold else FontWeight.Medium,
-                        maxLines = 1,
-                    )
+                    // 1.5.10: 그림만 (이름은 읽어 주기용으로만)
+                    Icon(p.icon, contentDescription = p.label, tint = tint, modifier = Modifier.size(26.dp))
                 }
             }
         }
