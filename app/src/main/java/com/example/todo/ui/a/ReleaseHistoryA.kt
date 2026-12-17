@@ -62,7 +62,7 @@ import kotlin.math.sin
 private val ROW: Dp = 64.dp
 private val TOP: Dp = 10.dp
 
-/** 버전대(0.0, 0.1, …)마다 색: 0.0 회색, 0.1 초록, 0.2 주황, 0.3 청록, 0.4 보라, 0.5 파랑, 그다음은 분홍·노랑으로 돌아가요 */
+/** 버전대(1.0, 1.1, …)마다 색: 1.0 회색, 1.1 초록, 1.2 주황, 1.3 청록, 1.4 보라, 1.5 파랑, 그다음은 분홍·노랑으로 돌아가요 */
 private val SeriesColors = listOf(
     Color(0xFF6B7080),
     Color(0xFF2F9E44),
@@ -74,7 +74,7 @@ private val SeriesColors = listOf(
     Color(0xFFF08C00),
 )
 
-/** "0.5.2" → "0.5" */
+/** "1.5.2" → "1.5" */
 private fun seriesOf(version: String): String = version.split('.').take(2).joinToString(".")
 
 private fun seriesBase(version: String): Color {
@@ -82,7 +82,7 @@ private fun seriesBase(version: String): Color {
     return SeriesColors[minor.mod(SeriesColors.size)]
 }
 
-/** 0.1.0, 0.2.0 같은 큰 업데이트는 큰 정거장 */
+/** 1.1.0, 1.2.0 같은 큰 업데이트는 큰 정거장 */
 private fun isMajor(version: String): Boolean = version.endsWith(".0")
 
 /** 정거장 가로 위치(dp): 길이 왼쪽 띠 안에서 구불구불 내려가요 */
@@ -96,7 +96,7 @@ private fun tagOf(i: Int, count: Int): String? = when (i) {
 
 /**
  * 설정 > 업데이트 내역: 긴 목록 대신 버전을 정거장으로 이은 지도.
- * 맨 아래 0.0.0에서 출발해 위로 갈수록 최근이고, 정거장을 누르면 아래 창에 그 버전에서 바뀐 내용이 떠요.
+ * 맨 아래 1.0.0에서 출발해 위로 갈수록 최근이고, 정거장을 누르면 아래 창에 그 버전에서 바뀐 내용이 떠요.
  */
 @Composable
 fun ReleaseHistoryA(modifier: Modifier, onBack: () -> Unit) {
@@ -139,7 +139,7 @@ fun ReleaseHistoryA(modifier: Modifier, onBack: () -> Unit) {
             HistoryMap(notes, selected = open) { open = it }
         }
         Text(
-            "맨 아래 0.0.0에서 출발해 위로 올라올수록 최근이에요. 큰 정거장은 0.1, 0.2 같은 큰 업데이트예요.",
+            "맨 아래 1.0.0에서 출발해 위로 올라올수록 최근이에요. 큰 정거장은 1.1, 1.2 같은 큰 업데이트예요.",
             fontSize = 12.sp,
             color = A.Sub,
             lineHeight = 18.sp,
@@ -259,7 +259,7 @@ private fun HistoryMap(notes: List<ReleaseNote>, selected: Int?, onOpen: (Int) -
     }
 }
 
-/** 정거장 동그라미: 큰 업데이트는 색을 채우고 "0.5"처럼 적어요. 고른 정거장은 바깥 고리 */
+/** 정거장 동그라미: 큰 업데이트는 색을 채우고 "1.5"처럼 적어요. 고른 정거장은 바깥 고리 */
 @Composable
 private fun Station(big: Boolean, label: String, base: Color, on: Boolean, now: Boolean, modifier: Modifier) {
     val r = if (big) 17.dp else 10.dp

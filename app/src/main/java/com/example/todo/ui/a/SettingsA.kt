@@ -666,7 +666,7 @@ private fun CategoryManageA(vm: TodoViewModel, modifier: Modifier, onBack: () ->
             categories.forEachIndexed { i, c ->
                 if (i > 0) DividerA()
                 val count = counts[c.id] ?: 0
-                // 줄을 누르면 이름·색 고치기 (0.5.3)
+                // 줄을 누르면 이름·색 고치기 (1.5.3)
                 RowA(onClick = { editingId = c.id }) {
                     ColorDot(A.catSwatch(c.colorIndex), 12.dp)
                     Spacer(Modifier.width(12.dp))
@@ -797,7 +797,7 @@ private fun ColorRowA(color: Color, onClick: () -> Unit) {
 }
 
 /**
- * 카테고리 수정 (0.5.3): 이름 칸 + 색상 칸 + 저장.
+ * 카테고리 수정 (1.5.3): 이름 칸 + 색상 칸 + 저장.
  * 할 일은 카테고리 id로 이어져 있어서 이름을 바꿔도 그대로 따라가요.
  */
 @OptIn(ExperimentalMaterial3Api::class)
