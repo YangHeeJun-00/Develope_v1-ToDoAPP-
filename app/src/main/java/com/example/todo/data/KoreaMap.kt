@@ -2,7 +2,6 @@ package com.example.todo.data
 
 import android.content.Context
 import org.json.JSONObject
-import kotlin.math.hypot
 
 /**
  * 우리나라 시·군 경계 지도 (assets/korea_map.json).
@@ -63,13 +62,8 @@ class KoreaMap(
     private val byId = regions.associateBy { it.id }
     fun region(id: String?): MapRegion? = if (id == null) null else byId[id]
 
-    /** 지도 좌표 (x, y)를 누른 지역. 겹치면 더 작은 지역. 바로 위가 아니면 근처의 아주 작은 섬(독도, 작은 섬나라)을 찾아요 */
-    fun hit(x: Float, y: Float): MapRegion? =
-        regions.filter { it.contains(x, y) }.minByOrNull { it.area }
-            ?: regions.filter { it.area < 120f }
-                .map { it to hypot(it.cx - x, it.cy - y) }
-                .filter { (_, d) -> d < 9f }
-                .minByOrNull { (_, d) -> d }?.first
+    /** 지도 좌표 (x, y)를 누른 지역. 겹치면 더 작은 지역. */
+    fun hit(x: Float, y: Float): MapRegion? = regions.filter { it.contains(x, y) }.minByOrNull { it.area }
 
     /** 글(여행 이름, 장소)에 나온 지역들 */
     fun matching(text: String?): List<MapRegion> = regions.filter { it.matches(text) }
@@ -82,11 +76,10 @@ class KoreaMap(
             "제주" to "제주특별자치도",
         )
 
-        private val cache = HashMap<String, KoreaMap>()
+        @Volatile private var cached: KoreaMap? = null
 
-        /** 지도 파일: korea_map.json(국내), world_map.json(세계), map_asia.json 등(대륙별 나라) */
-        fun get(context: Context, asset: String = "korea_map.json"): KoreaMap = synchronized(this) {
-            cache.getOrPut(asset) { load(context, asset) }
+        fun get(context: Context): KoreaMap = cached ?: synchronized(this) {
+            cached ?: load(context).also { cached = it }
         }
 
         private const val ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
@@ -124,8 +117,8 @@ class KoreaMap(
             return out.toFloatArray()
         }
 
-        private fun load(context: Context, asset: String): KoreaMap {
-            val text = context.assets.open(asset).bufferedReader(Charsets.UTF_8).use { it.readText() }
+        private fun load(context: Context): KoreaMap {
+            val text = context.assets.open("korea_map.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
             val o = JSONObject(text)
             val ins = o.getJSONArray("inset")
             val regions = ArrayList<MapRegion>()
@@ -135,12 +128,7 @@ class KoreaMap(
                 val id = r.getString("id")
                 val name = r.getString("name")
                 val city = !id.contains(':')
-                val base = when {
-                    r.has("base") -> r.getString("base")
-                    city -> r.getString("short")
-                    name.length > 2 -> name.removeSuffix("시").removeSuffix("군")
-                    else -> name
-                }
+                val base = if (city) r.getString("short") else if (name.length > 2) name.removeSuffix("시").removeSuffix("군") else name
                 val c = r.getJSONArray("c")
                 val b = r.getJSONArray("b")
                 regions += MapRegion(

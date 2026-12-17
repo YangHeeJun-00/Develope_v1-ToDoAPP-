@@ -51,6 +51,7 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
       - name: APK 빌드
+        timeout-minutes: 12
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon assembleDebug
@@ -61,25 +62,3 @@ jobs:
           SIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
           "$SIGNER" verify --print-certs app/build/outputs/apk/debug/app-debug.apk | grep -i "SHA-256" | head -1
 
-      - name: 파일 이름에 버전 붙이기
-        id: names
-        run: |
-          VERSION=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
-          mkdir -p out
-          cp app/build/outputs/apk/debug/app-debug.apk "out/TodoApp-$VERSION.apk"
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          ls -l out
-
-      # 압축 파일(Artifacts) 대신 릴리스에 APK 파일을 그대로 올려요: Releases → v버전
-      - name: 릴리스에 APK 올리기
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.names.outputs.version }}
-        run: |
-          TAG="v$VERSION"
-          if ! gh release view "$TAG" > /dev/null 2>&1; then
-            gh release create "$TAG" --target "$GITHUB_SHA" --title "TodoApp $VERSION" \
-              --notes "TodoApp-$VERSION.apk 를 폰에서 받아 설치하세요."
-          fi
-          gh release upload "$TAG" out/*.apk --clobber
-          echo "::notice::https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG 에 APK를 올렸어요."
