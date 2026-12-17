@@ -32,7 +32,7 @@ abstract class TodoDatabase : RoomDatabase() {
             "INSERT INTO categories (id, name, colorIndex) VALUES " +
                 "(1, '생활', 0), (2, '공부', 1), (3, '운동', 2), (4, '업무', 3)"
 
-        /** 1.0.0 → 1.1.0: 카테고리 표 추가, 할 일에 카테고리·별표 칸 추가. 기존 할 일은 "분류 없음". */
+        /** 0.0.0 → 0.1.0: 카테고리 표 추가, 할 일에 카테고리·별표 칸 추가. 기존 할 일은 "분류 없음". */
         private val MIGRATION_1_3 = object : Migration(1, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(CREATE_CATEGORIES)
@@ -43,7 +43,7 @@ abstract class TodoDatabase : RoomDatabase() {
         }
 
         /**
-         * 이전 시험판(DB 2, 이모지 카테고리 글자) → 1.1.0.
+         * 이전 시험판(DB 2, 이모지 카테고리 글자) → 0.1.0.
          * 겹치는 카테고리는 새 카테고리로 옮기고, 나머지는 "분류 없음".
          */
         private val MIGRATION_2_3 = object : Migration(2, 3) {
@@ -74,7 +74,7 @@ abstract class TodoDatabase : RoomDatabase() {
             }
         }
 
-        /** 1.1.0 → 1.2.0: 알람·인증 사진 칸, 하위 할 일 표 추가 */
+        /** 0.1.0 → 0.2.0: 알람·인증 사진 칸, 하위 할 일 표 추가 */
         private val MIGRATION_4_5 = object : Migration(4, 5) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE todos ADD COLUMN alarmMinute INTEGER")
@@ -91,7 +91,7 @@ abstract class TodoDatabase : RoomDatabase() {
             }
         }
 
-        /** 1.2.1 → 새 버전: 여행·일기·지도 표 추가, 할 일에 여행 칸 추가 */
+        /** 0.2.1 → 새 버전: 여행·일기·지도 표 추가, 할 일에 여행 칸 추가 */
         private val MIGRATION_5_6 = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE todos ADD COLUMN tripId INTEGER")
@@ -115,7 +115,7 @@ abstract class TodoDatabase : RoomDatabase() {
             }
         }
 
-        /** 1.3.x → 1.4.0: 할 일 순서 칸. 예전 순서(중요 표시 먼저, 그다음 추가한 순서)를 그대로 옮겨 담아요. */
+        /** 1.3.x → 0.4.0: 할 일 순서 칸. 예전 순서(중요 표시 먼저, 그다음 추가한 순서)를 그대로 옮겨 담아요. */
         private val MIGRATION_6_7 = object : Migration(6, 7) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE todos ADD COLUMN position INTEGER NOT NULL DEFAULT 0")
@@ -123,14 +123,14 @@ abstract class TodoDatabase : RoomDatabase() {
             }
         }
 
-        /** 1.5.7 → 1.5.8: 캘린더 전용 일정 칸 (기존 할 일은 모두 홈 할 일) */
+        /** 0.5.7 → 0.5.8: 캘린더 전용 일정 칸 (기존 할 일은 모두 홈 할 일) */
         private val MIGRATION_7_8 = object : Migration(7, 8) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE todos ADD COLUMN calendarOnly INTEGER NOT NULL DEFAULT 0")
             }
         }
 
-        /** 1.5.8 → 1.5.9: 소요 시간·루틴 칸, 루틴 표 */
+        /** 0.5.8 → 0.5.9: 소요 시간·루틴 칸, 루틴 표 */
         private val MIGRATION_8_9 = object : Migration(8, 9) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE todos ADD COLUMN durationMinutes INTEGER")

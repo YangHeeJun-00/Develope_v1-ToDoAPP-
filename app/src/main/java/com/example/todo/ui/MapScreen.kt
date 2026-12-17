@@ -1,5 +1,6 @@
 package com.example.todo.ui
 
+import androidx.activity.compose.BackHandler
 import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.RectF
@@ -232,7 +233,8 @@ private fun rememberCoverBitmaps(names: Set<String>): Map<String, Bitmap> {
 // ───────────────────────── 지도 탭 ─────────────────────────
 
 /**
- * 지도 탭: 우리나라 161개 시·군 경계. 지역을 누르면 색·사진을 넣는 창이 열려요.
+ * 지도 탭: 국내(시·군 162곳, 울릉도·독도 따로) / 세계(대륙을 누르면 그 대륙의 나라들).
+ * 지역·나라를 누르면 색·사진을 넣는 창이 열려요.
  * 두 손가락으로 확대, 끌어서 이동. 오른쪽 아래 + − 전체 버튼.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -243,15 +245,28 @@ fun MapScreen(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifi
     val marks by vm.regions.collectAsStateWithLifecycle()
     val trips by vm.trips.collectAsStateWithLifecycle()
     val diaries by vm.diaries.collectAsStateWithLifecycle()
-    val km by produceState<KoreaMap?>(null) { value = withContext(Dispatchers.Default) { vm.koreaMap } }
+    // 보는 지도: "kr" 국내, "world" 세계(대륙 고르기), "cont:asia" 같은 대륙별 나라 지도
+    var scope by rememberSaveable { mutableStateOf("kr") }
+    val context = LocalContext.current
+    val asset = when {
+        scope == "kr" -> "korea_map.json"
+        scope == "world" -> "world_map.json"
+        else -> "map_${scope.removePrefix("cont:")}.json"
+    }
+    val km by produceState<KoreaMap?>(null, asset) {
+        value = null
+        value = withContext(Dispatchers.Default) { KoreaMap.get(context, asset) }
+    }
     val map = km
     val paths = remember(map) { map?.let(::buildPaths) }
+    val isWorld = scope == "world"
+    BackHandler(enabled = scope.startsWith("cont:")) { scope = "world" }
 
-    var zoom by rememberSaveable { mutableFloatStateOf(1f) }
-    var panX by rememberSaveable { mutableStateOf<Float?>(null) }
-    var panY by rememberSaveable { mutableStateOf<Float?>(null) }
+    var zoom by rememberSaveable(scope) { mutableFloatStateOf(1f) }
+    var panX by rememberSaveable(scope) { mutableStateOf<Float?>(null) }
+    var panY by rememberSaveable(scope) { mutableStateOf<Float?>(null) }
     var view by remember { mutableStateOf(IntSize.Zero) }
-    var editId by rememberSaveable { mutableStateOf<String?>(null) }
+    var editId by rememberSaveable(scope) { mutableStateOf<String?>(null) }
 
     val covers = remember(marks) { marks.values.mapNotNull { it.coverPhoto() }.toSet() }
     val bitmaps = rememberCoverBitmaps(covers)
@@ -320,8 +335,9 @@ fun MapScreen(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifi
                 color = A.Text,
                 modifier = Modifier.weight(1f),
             )
+            val ids = remember(map) { map?.regions?.map { it.id }?.toSet().orEmpty() }
             Text(
-                "다녀온 곳 ${marks.size} / ${map?.regions?.size ?: 161}",
+                "다녀온 곳 ${marks.keys.count { it in ids }} / ${ids.size}",
                 fontSize = 13.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = look.primary,
@@ -331,7 +347,27 @@ fun MapScreen(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifi
                     .padding(horizontal = 12.dp, vertical = 7.dp),
             )
         }
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(10.dp))
+        // 국내 / 세계, 대륙 안에서는 ‹ 세계 + 대륙 이름
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            ModePill("국내", scope == "kr", ml, look) { scope = "kr" }
+            ModePill("세계", scope != "kr", ml, look) { if (scope == "kr") scope = "world" }
+            if (scope.startsWith("cont:")) {
+                Text(
+                    "‹ " + (CONTINENT_NAMES[scope.removePrefix("cont:")] ?: ""),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = ml.ink,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { scope = "world" }
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+            } else if (isWorld) {
+                Text("대륙을 눌러 나라별로 기록해요", fontSize = 13.sp, color = ml.muted)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
 
         // 지도
         Box(
@@ -351,7 +387,10 @@ fun MapScreen(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifi
                             val m = map ?: return@detectTapGestures
                             val s = s0() * zoom
                             val hit = m.hit((p.x - curL()) / s, (p.y - curT()) / s)
-                            if (hit != null) editId = hit.id
+                            if (hit != null) {
+                                // 세계 지도에서는 누른 나라의 대륙 지도로 들어가요
+                                if (scope == "world") scope = "cont:" + hit.prov else editId = hit.id
+                            }
                         }
                     }
                     .pointerInput(map) {
@@ -386,7 +425,7 @@ fun MapScreen(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifi
                     drawPath(p.borders, ml.regionLine, style = Stroke(0.8.dp.toPx() / s, join = StrokeJoin.Round))
                     drawPath(p.provinces, ml.provinceLine, style = Stroke(1.3.dp.toPx() / s, join = StrokeJoin.Round))
                     val ins = m.inset
-                    drawRoundRect(
+                    if (ins[2] > 0f) drawRoundRect(
                         ml.provinceLine,
                         topLeft = Offset(ins[0], ins[1]),
                         size = Size(ins[2], ins[3]),
@@ -403,6 +442,31 @@ fun MapScreen(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifi
                 val showAll = z >= 2.5f
                 drawIntoCanvas { c ->
                     val nc = c.nativeCanvas
+                    if (isWorld) {
+                        // 세계: 대륙 이름만 (그 대륙에서 다녀온 나라 수와 함께)
+                        m.regions.groupBy { it.prov }.forEach { (key, rs) ->
+                            val total = rs.sumOf { it.area.toDouble() }.toFloat().coerceAtLeast(1f)
+                            val big = rs.filter { it.area > 400f }.ifEmpty { rs }
+                            val bt = big.sumOf { it.area.toDouble() }.toFloat().coerceAtLeast(1f)
+                            val cx = big.sumOf { (it.cx * it.area).toDouble() }.toFloat() / bt
+                            val cy = big.sumOf { (it.cy * it.area).toDouble() }.toFloat() / bt
+                            if (total <= 0f) return@forEach
+                            val done = rs.map { it.id }.distinct().count { marks.containsKey(it) }
+                            val label = (CONTINENT_NAMES[key] ?: key) + if (done > 0) " $done" else ""
+                            val fs = 13.sp.toPx()
+                            labelPaint.textSize = fs
+                            labelPaint.typeface = Typeface.DEFAULT_BOLD
+                            labelPaint.color = ml.ink.toArgb()
+                            haloPaint.textSize = fs
+                            haloPaint.typeface = Typeface.DEFAULT_BOLD
+                            haloPaint.strokeWidth = 3.dp.toPx()
+                            val x = l + cx * s
+                            val y = t + cy * s + fs * 0.35f
+                            nc.drawText(label, x, y, haloPaint)
+                            nc.drawText(label, x, y, labelPaint)
+                        }
+                        return@drawIntoCanvas
+                    }
                     m.regions.forEach { r ->
                         val on = marks.containsKey(r.id) || r.id == sel
                         if (!showAll && !on) return@forEach
@@ -424,7 +488,7 @@ fun MapScreen(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifi
                 }
             }
             Text(
-                "경계 © 통계청 2018",
+                if (scope == "kr") "경계 © 통계청 2018" else "경계 © Natural Earth",
                 fontSize = 10.sp,
                 color = ml.muted,
                 modifier = Modifier
@@ -454,7 +518,7 @@ fun MapScreen(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifi
         // 아래 안내 카드: 여행 기록에 나온 곳 / 최근에 칠한 곳
         val today = LocalDate.now()
         val suggestions = remember(map, trips, diaries, marks) {
-            if (map == null) emptyList() else buildList {
+            if (map == null || scope != "kr") emptyList() else buildList {
                 val seen = HashSet<String>()
                 trips.filter { !it.start.isAfter(today) }.forEach { t ->
                     map.matching(t.name).forEach { r -> if (r.id !in marks && seen.add(r.id)) add(r to t.name) }
@@ -483,7 +547,11 @@ fun MapScreen(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifi
         ) {
             Text("다녀온 곳을 칠해 보세요", fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, color = ml.ink)
             Text(
-                "지역을 누르면 색과 사진을 넣는 창이 열려요. 두 손가락으로 확대, 끌어서 이동해요.",
+                when {
+                    isWorld -> "대륙을 누르면 그 대륙의 나라 지도가 열려요. 나라를 눌러 색과 사진을 넣어요."
+                    scope == "kr" -> "지역을 누르면 색과 사진을 넣는 창이 열려요. 두 손가락으로 확대, 끌어서 이동해요."
+                    else -> "나라를 누르면 색과 사진을 넣는 창이 열려요. 작은 섬나라는 점 모양이에요. 뒤로 가기나 ‹ 를 누르면 세계 지도로 돌아가요."
+                },
                 fontSize = 13.sp,
                 lineHeight = 19.sp,
                 color = ml.muted,
@@ -551,6 +619,12 @@ fun MapScreen(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifi
         )
     }
 }
+
+/** 대륙 이름 */
+private val CONTINENT_NAMES = mapOf(
+    "asia" to "아시아", "europe" to "유럽", "africa" to "아프리카",
+    "namerica" to "북아메리카", "samerica" to "남아메리카", "oceania" to "오세아니아",
+)
 
 @Composable
 private fun ZoomButton(text: String, label: String, enabled: Boolean, ml: MapLook, small: Boolean = false, onClick: () -> Unit) {

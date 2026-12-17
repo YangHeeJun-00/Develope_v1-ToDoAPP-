@@ -36,6 +36,34 @@ val fixedKeystore: File? = run {
         ?.takeIf { it.exists() }
 }
 
+// 로그인(Firebase): app/google-services.json 에서 필요한 값만 읽어 BuildConfig로 넘겨요.
+// google-services 플러그인 없이 앱이 직접 Firebase를 켜요. 파일이 없으면 로그인 메뉴가 "준비 중"으로 보여요.
+val firebase: Map<String, String> = run {
+    val f = file("google-services.json")
+    if (!f.exists()) return@run emptyMap()
+    @Suppress("UNCHECKED_CAST")
+    val root = groovy.json.JsonSlurper().parse(f) as Map<String, Any?>
+    val project = root["project_info"] as Map<String, Any?>
+    val clients = root["client"] as List<Map<String, Any?>>
+    val client = clients.firstOrNull {
+        val info = (it["client_info"] as Map<String, Any?>)["android_client_info"] as Map<String, Any?>
+        info["package_name"] == "com.example.todo"
+    } ?: clients.first()
+    val info = client["client_info"] as Map<String, Any?>
+    val keys = client["api_key"] as List<Map<String, Any?>>
+    // 웹 클라이언트(type 3) ID: 구글 로그인에 필요해요 (Google 로그인 방법을 켠 뒤 받은 파일에 들어 있어요)
+    val oauth = (client["oauth_client"] as? List<Map<String, Any?>>).orEmpty()
+    val other = (((client["services"] as? Map<String, Any?>)?.get("appinvite_service") as? Map<String, Any?>)
+        ?.get("other_platform_oauth_client") as? List<Map<String, Any?>>).orEmpty()
+    val web = (oauth + other).firstOrNull { it["client_type"].toString() == "3" }?.get("client_id")?.toString() ?: ""
+    mapOf(
+        "API_KEY" to (keys.firstOrNull()?.get("current_key")?.toString() ?: ""),
+        "APP_ID" to (info["mobilesdk_app_id"]?.toString() ?: ""),
+        "PROJECT_ID" to (project["project_id"]?.toString() ?: ""),
+        "WEB_CLIENT_ID" to web,
+    )
+}
+
 android {
     namespace = "com.example.todo"
     compileSdk = 37
@@ -45,10 +73,13 @@ android {
         applicationId = "com.example.todo"
         minSdk = 26          // java.time(LocalDate)을 그대로 쓰기 위해 26 이상
         targetSdk = 36
-        versionCode = 23
-        versionName = "1.5.11"
+        versionCode = 24
+        versionName = "0.5.12"
         buildConfigField("String", "FEEDBACK_EMAIL", "\"$feedbackEmail\"")
         resValue("string", "app_name", "할 일")
+        listOf("API_KEY", "APP_ID", "PROJECT_ID", "WEB_CLIENT_ID").forEach { k ->
+            buildConfigField("String", "FIREBASE_$k", "\"${firebase[k] ?: ""}\"")
+        }
     }
 
     signingConfigs {
@@ -99,4 +130,11 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
+
+    // 로그인: Firebase 인증(이메일·구글) + 구글 계정 고르기(Credential Manager)
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.auth)
+    implementation(libs.androidx.credentials)
+    implementation(libs.androidx.credentials.play)
+    implementation(libs.googleid)
 }

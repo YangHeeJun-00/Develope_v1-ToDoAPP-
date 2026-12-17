@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.todo.data.Account
 import com.example.todo.data.Alarms
 import com.example.todo.data.Reminders
 import com.example.todo.data.TodoDatabase
@@ -23,6 +24,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         val settings = SettingsStore.get(this)
+        // 로그인(Firebase) 준비
+        Account.init(this)
         // 리마인더 알람이 앱 업데이트 등으로 지워졌을 수 있어 열 때마다 다시 걸어 둬요
         Reminders.syncAll(this)
         // 할 일 알람도 다시 걸어 둬요 (백업을 복원했거나 업데이트로 알람이 지워졌을 때)

@@ -123,7 +123,7 @@ private fun cleanHex(text: String): String =
 private fun rgbColor(rgb: Int): Color = Color(catColorCode(rgb))
 
 /**
- * 색상 선택 (1.5.3): 아래에서 올라오는 시트, 옆으로 넘기는 2쪽.
+ * 색상 선택 (0.5.3): 아래에서 올라오는 시트, 옆으로 넘기는 2쪽.
  * 1쪽은 7열×5행 색 표 (맨 윗줄이 빨주노초파남보, 아래로 갈수록 옅게),
  * 2쪽은 사각형(가로 채도, 세로 밝기) + 색조 막대 + 색 코드(#RRGGBB) 칸.
  * '확인'을 누르면 고른 색(0xRRGGBB)을 onPick으로 넘겨요.
