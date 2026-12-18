@@ -221,11 +221,6 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             dao.getTodosWithAlarm(LocalDate.now().toEpochDay()).forEach { Alarms.schedule(app, it) }
         }
-        // 루틴: 오늘과 고른 날에 아직 안 넣은 루틴을 할 일로 넣어요
-        viewModelScope.launch {
-            fillRoutines(LocalDate.now())
-            _selectedDate.collect { fillRoutines(it) }
-        }
     }
 
     // ── 루틴 (반복 할 일) ──
@@ -235,28 +230,42 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
     val routines: StateFlow<List<Routine>> = routineDao.getRoutines()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    private suspend fun fillRoutines(date: LocalDate) {
-        runCatching { routineDao.fillDay(date) }.getOrNull()?.forEach { Alarms.schedule(app, it) }
-    }
-
-    /** 루틴 추가: 오늘(또는 고른 날)부터 정한 요일마다 할 일이 생겨요 */
-    fun addRoutine(title: String, categoryId: Long?, days: Int, alarmMinute: Int?) {
-        val trimmed = title.trim()
-        if (trimmed.isEmpty() || days == 0) return
+    init {
+        // 루틴: 할 일은 루틴을 만들 때 기간 치를 한 번에 만들어요.
+        // 여기서는 업데이트(기존 루틴에 기간이 생김)나 복원 뒤 빠진 날만 맞춰 둬요 (이미 넣은 날·지운 할 일은 건너뛰어요)
         viewModelScope.launch {
-            val today = LocalDate.now()
-            val start = minOf(today, _selectedDate.value)
-            routineDao.insertRoutine(
-                Routine(title = trimmed, categoryId = categoryId, days = days, alarmMinute = alarmMinute, startDay = start.toEpochDay()),
-            )
-            fillRoutines(today)
-            fillRoutines(_selectedDate.value)
+            runCatching { routineDao.fillAll(LocalDate.now()) }.getOrNull()?.forEach { Alarms.schedule(app, it) }
         }
     }
 
-    /** 루틴 지우기 (이미 생긴 할 일은 남아요) */
+    /** 루틴 추가: [start]~[end] 동안 정한 요일마다 할 일을 지금 한 번에 만들어요 (기간은 최대 3개월) */
+    fun addRoutine(title: String, categoryId: Long?, days: Int, alarmMinute: Int?, start: LocalDate, end: LocalDate) {
+        val trimmed = title.trim()
+        if (trimmed.isEmpty() || days == 0 || end.isBefore(start) || end.isAfter(Routine.maxEnd(start))) return
+        viewModelScope.launch {
+            val routine = Routine(
+                title = trimmed,
+                categoryId = categoryId,
+                days = days,
+                alarmMinute = alarmMinute,
+                startDay = start.toEpochDay(),
+                endDay = end.toEpochDay(),
+            )
+            val id = routineDao.insertRoutine(routine)
+            routineDao.fillRoutine(routine.copy(id = id), start).forEach { Alarms.schedule(app, it) }
+        }
+    }
+
+    /** 루틴 지우기: 지난 할 일과 끝낸 할 일은 남고, 오늘 이후의 안 끝낸 할 일은 같이 지워져요 */
     fun deleteRoutine(routine: Routine) {
-        viewModelScope.launch { routineDao.deleteRoutine(routine.id) }
+        viewModelScope.launch {
+            val today = LocalDate.now()
+            routineDao.openTodosFrom(routine.id, today.toEpochDay()).forEach {
+                Alarms.cancel(app, it.id)
+                Photos.delete(app, it.photo)
+            }
+            routineDao.deleteRoutine(routine.id, today)
+        }
     }
 
     /** 기간 안의 날짜별 할 일 (날짜 옮기기 달력의 점 표시에도 사용) */

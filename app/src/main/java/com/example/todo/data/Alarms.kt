@@ -43,19 +43,33 @@ object Alarms {
             .toEpochMilli()
     }
 
+    /**
+     * 미리 걸어 두는 알람은 앞으로 2주 치만 (폰이 한 앱에 걸 수 있는 알람 수가 정해져 있어서, 루틴 3개월 치를 다 걸면 넘칠 수 있어요).
+     * 더 먼 알람은 앱을 열 때, 폰을 켤 때, 알람·리마인더가 울릴 때마다 [scheduleUpcoming]으로 이어서 걸어요.
+     */
+    private const val WINDOW_DAYS = 14L
+
     /** 할 일의 알람을 (다시) 겁니다. 알람이 없거나 이미 지난 시각이면 취소만 해요. */
     fun schedule(context: Context, todo: Todo) {
         val am = context.getSystemService(AlarmManager::class.java) ?: return
         val pi = pending(context, todo.id)
         am.cancel(pi)
         val at = triggerAt(todo) ?: return
-        if (todo.isDone || at <= System.currentTimeMillis()) return
+        val now = System.currentTimeMillis()
+        if (todo.isDone || at <= now) return
+        if (at > now + (WINDOW_DAYS + 1) * 24 * 60 * 60 * 1000L) return
         val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
         if (exact) {
             am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
         } else {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
         }
+    }
+
+    /** 오늘부터 알람이 있는 할 일의 알람을 다시 걸어요 (먼 날은 [schedule]이 건너뛰어요) */
+    suspend fun scheduleUpcoming(context: Context) {
+        val today = LocalDate.now().toEpochDay()
+        TodoDatabase.get(context).todoDao().getTodosWithAlarm(today).forEach { runCatching { schedule(context, it) } }
     }
 
     fun cancel(context: Context, todoId: Long) {
@@ -109,6 +123,7 @@ object Alarms {
                 try {
                     val todo = TodoDatabase.get(context).todoDao().getTodo(id)
                     if (todo != null && !todo.isDone && todo.alarmMinute != null) notify(context, todo)
+                    runCatching { scheduleUpcoming(context) }
                 } finally {
                     result.finish()
                 }
@@ -124,8 +139,7 @@ object Alarms {
             val result = goAsync()
             CoroutineScope(Dispatchers.IO).launch {
                 try {
-                    val today = LocalDate.now().toEpochDay()
-                    TodoDatabase.get(context).todoDao().getTodosWithAlarm(today).forEach { schedule(context, it) }
+                    scheduleUpcoming(context)
                 } finally {
                     result.finish()
                 }

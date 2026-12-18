@@ -43,8 +43,7 @@ class MainActivity : ComponentActivity() {
         val app = applicationContext
         CoroutineScope(Dispatchers.IO).launch {
             runCatching {
-                val today = LocalDate.now().toEpochDay()
-                TodoDatabase.get(app).todoDao().getTodosWithAlarm(today).forEach { Alarms.schedule(app, it) }
+                Alarms.scheduleUpcoming(app)
             }
         }
         setContent {

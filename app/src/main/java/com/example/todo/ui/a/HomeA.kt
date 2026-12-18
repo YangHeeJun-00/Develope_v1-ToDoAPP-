@@ -622,7 +622,7 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
     }
 
     if (profileOpen) ProfileSheet(vm, LookA) { profileOpen = false }
-    if (routineAddOpen) RoutineAddSheet(categories, onAdd = vm::addRoutine, onDismiss = { routineAddOpen = false })
+    if (routineAddOpen) RoutineAddSheet(categories, sundayFirst, onAdd = vm::addRoutine, onDismiss = { routineAddOpen = false })
     if (routineListOpen) {
         RoutineListSheet(
             vm = vm,

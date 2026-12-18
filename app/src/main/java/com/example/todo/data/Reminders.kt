@@ -140,6 +140,7 @@ object Reminders {
             CoroutineScope(Dispatchers.IO).launch {
                 try {
                     notify(context, minute)
+                    runCatching { Alarms.scheduleUpcoming(context) }
                 } finally {
                     result.finish()
                 }

@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
@@ -30,11 +31,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,6 +53,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -61,6 +65,15 @@ import com.example.todo.ui.HintField
 import com.example.todo.ui.TodoViewModel
 import com.example.todo.ui.theme.A
 import com.example.todo.ui.theme.LookA
+import com.example.todo.ui.MonthGrid
+import com.example.todo.ui.MonthNav
+import com.example.todo.ui.WeekdayHeader
+import com.example.todo.ui.koDayShort
+import com.example.todo.ui.theme.SatBlue
+import com.example.todo.ui.theme.SunRed
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.YearMonth
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -141,12 +154,13 @@ internal fun RoutineMenuButton(onAdd: () -> Unit, onList: () -> Unit) {
     }
 }
 
-/** 루틴 추가 시트: 이름, 반복 요일, 카테고리, 시각(선택) */
+/** 루틴 추가 시트: 이름, 반복 요일, 카테고리, 시각(선택), 기간(최대 3개월) */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun RoutineAddSheet(
     categories: List<Category>,
-    onAdd: (String, Long?, Int, Int?) -> Unit,
+    sundayFirst: Boolean,
+    onAdd: (title: String, categoryId: Long?, days: Int, alarmMinute: Int?, start: LocalDate, end: LocalDate) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -156,18 +170,39 @@ internal fun RoutineAddSheet(
     var categoryId by rememberSaveable { mutableStateOf(categories.firstOrNull()?.id) }
     var useTime by rememberSaveable { mutableStateOf(false) }
     var minute by rememberSaveable { mutableIntStateOf(9 * 60) }
+    val today = remember { LocalDate.now() }
+    var startDay by rememberSaveable { mutableLongStateOf(today.toEpochDay()) }
+    var endDay by rememberSaveable { mutableLongStateOf(today.plusMonths(1).minusDays(1).toEpochDay()) }
+    val start = LocalDate.ofEpochDay(startDay)
+    val end = LocalDate.ofEpochDay(endDay)
+    /** 지금 열린 날짜 고르기 창: "start" / "end" / null */
+    var picking by rememberSaveable { mutableStateOf<String?>(null) }
+    var tooLong by rememberSaveable { mutableStateOf(false) }
+    val count = remember(startDay, endDay, days) {
+        generateSequence(start) { it.plusDays(1) }.takeWhile { !it.isAfter(end) }
+            .count { (days shr (it.dayOfWeek.value - 1)) and 1 == 1 }
+    }
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         delay(200)
         runCatching { focus.requestFocus() }
     }
-    val ok = title.isNotBlank() && days != 0
+    val ok = title.isNotBlank() && days != 0 && count > 0
     val close = { scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() } }
     val submit = {
         if (ok) {
-            onAdd(title, categoryId, days, if (useTime) minute else null)
+            onAdd(title, categoryId, days, if (useTime) minute else null, start, end)
             close()
         }
+    }
+    /** 끝나는 날 정하기: 3개월을 넘으면 알림창을 띄우고 그대로 둬요 */
+    val setEnd = { d: LocalDate ->
+        when {
+            d.isAfter(Routine.maxEnd(start)) -> tooLong = true
+            d.isBefore(start) -> endDay = startDay
+            else -> endDay = d.toEpochDay()
+        }
+        Unit
     }
 
     ModalBottomSheet(
@@ -261,6 +296,27 @@ internal fun RoutineAddSheet(
                 ClockPicker(minute, LookA) { minute = it }
             }
 
+            Spacer(Modifier.height(18.dp))
+            Label("기간 (최대 3개월)")
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                DateBox(start, Modifier.weight(1f)) { picking = "start" }
+                Text("~", fontSize = 15.sp, color = A.Sub)
+                DateBox(end, Modifier.weight(1f)) { picking = "end" }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("1주" to start.plusWeeks(1), "한 달" to start.plusMonths(1), "3개월" to Routine.maxEnd(start).plusDays(1)).forEach { (label, to) ->
+                    val e = to.minusDays(1)
+                    Chip(label, endDay == e.toEpochDay()) { endDay = e.toEpochDay() }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Text(
+                if (count > 0) "이 기간의 할 일 ${count}개를 지금 한 번에 만들어요" else "이 기간에는 고른 요일이 없어요",
+                fontSize = 12.sp,
+                color = A.Sub,
+            )
+
             Spacer(Modifier.height(22.dp))
             Button(
                 onClick = { submit() },
@@ -277,9 +333,111 @@ internal fun RoutineAddSheet(
             ) { Text("루틴 추가", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
         }
     }
+
+    picking?.let { which ->
+        RoutineDatePicker(
+            initial = if (which == "start") start else end,
+            start = if (which == "end") start else null,
+            sundayFirst = sundayFirst,
+            onPick = { d ->
+                picking = null
+                if (which == "start") {
+                    // 시작을 옮기면 같은 길이로 따라가요 (3개월은 넘지 않게)
+                    val len = endDay - startDay
+                    startDay = d.toEpochDay()
+                    endDay = minOf(startDay + len, Routine.maxEnd(d).toEpochDay())
+                } else {
+                    setEnd(d)
+                }
+            },
+            onDismiss = { picking = null },
+        )
+    }
+    if (tooLong) {
+        AlertDialog(
+            onDismissRequest = { tooLong = false },
+            title = { Text("기간은 최대 3개월이에요") },
+            text = { Text("${start.short()}에 시작하면 ${Routine.maxEnd(start).short()}까지 정할 수 있어요.") },
+            confirmButton = { TextButton(onClick = { tooLong = false }) { Text("확인", color = A.Primary) } },
+            containerColor = A.Card,
+        )
+    }
 }
 
-/** 루틴 목록 시트: 만든 루틴과 지우기 (이미 생긴 할 일은 남아요) */
+private fun LocalDate.short(): String = "${monthValue}월 ${dayOfMonth}일 (${koDayShort()})"
+
+/** 기간 칸의 날짜 상자 (누르면 날짜 고르기) */
+@Composable
+private fun DateBox(date: LocalDate, modifier: Modifier, onClick: () -> Unit) {
+    Text(
+        date.short(),
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Bold,
+        color = A.Text,
+        textAlign = TextAlign.Center,
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(A.Bg)
+            .border(1.dp, A.Border, RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(vertical = 12.dp),
+    )
+}
+
+/** 날짜 고르기 창. 끝나는 날을 고를 때는 시작일~3개월이 진하게, 그 밖은 흐리게 보여요 */
+@Composable
+private fun RoutineDatePicker(
+    initial: LocalDate,
+    start: LocalDate?,
+    sundayFirst: Boolean,
+    onPick: (LocalDate) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var month by remember { mutableStateOf(YearMonth.from(initial)) }
+    val today = remember { LocalDate.now() }
+    val look = LookA
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("취소", color = A.Sub) } },
+        containerColor = A.Card,
+        text = {
+            Column {
+                MonthNav(month, look, onPrev = { month = month.minusMonths(1) }, onNext = { month = month.plusMonths(1) })
+                Spacer(Modifier.height(4.dp))
+                WeekdayHeader(sundayFirst, look)
+                MonthGrid(month, sundayFirst) { date, inMonth ->
+                    val sel = date == initial
+                    val inRange = start == null || (!date.isBefore(start) && !date.isAfter(Routine.maxEnd(start)))
+                    val base = when (date.dayOfWeek) {
+                        DayOfWeek.SATURDAY -> SatBlue
+                        DayOfWeek.SUNDAY -> SunRed
+                        else -> look.text
+                    }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .padding(vertical = 2.dp)
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(if (sel) look.primary else if (date == today) look.todaySoft else Color.Transparent)
+                            .clickable { onPick(date) },
+                    ) {
+                        Text(
+                            "${date.dayOfMonth}",
+                            fontSize = 14.sp,
+                            fontWeight = if (sel) FontWeight.ExtraBold else FontWeight.Medium,
+                            color = (if (sel) Color.White else base)
+                                .let { if (inMonth && inRange) it else it.copy(alpha = 0.3f) },
+                        )
+                    }
+                }
+            }
+        },
+    )
+}
+
+/** 루틴 목록 시트: 만든 루틴과 지우기 (지난 할 일·끝낸 할 일은 남아요) */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RoutineListSheet(
@@ -317,7 +475,7 @@ internal fun RoutineListSheet(
                 )
             }
             Spacer(Modifier.height(6.dp))
-            Text("루틴을 지워도 이미 생긴 할 일은 그대로 남아요", fontSize = 12.sp, color = A.Sub)
+            Text("루틴을 지우면 오늘 이후의 안 끝낸 할 일도 같이 지워져요", fontSize = 12.sp, color = A.Sub)
             Spacer(Modifier.height(12.dp))
             if (routines.isEmpty()) {
                 Text("아직 루틴이 없어요", fontSize = 15.sp, color = A.Sub, modifier = Modifier.padding(vertical = 16.dp))
@@ -334,7 +492,8 @@ internal fun RoutineListSheet(
                     Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
                         Text(r.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = A.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val time = r.alarmMinute?.let { " · %02d:%02d".format(it / 60, it % 60) }.orEmpty()
-                        Text(routineDaysText(r.days) + time, fontSize = 13.sp, color = A.Sub)
+                        val period = " · ${LocalDate.ofEpochDay(r.startDay).let { "${it.monthValue}/${it.dayOfMonth}" }}~${LocalDate.ofEpochDay(r.endDay).let { "${it.monthValue}/${it.dayOfMonth}" }}"
+                        Text(routineDaysText(r.days) + time + period, fontSize = 13.sp, color = A.Sub)
                     }
                     Box(
                         contentAlignment = Alignment.Center,
