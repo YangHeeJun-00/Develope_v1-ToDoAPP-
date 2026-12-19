@@ -58,6 +58,11 @@ data class ReleaseNote(val version: String, val title: String, val note: String)
 /** 업데이트 내역 (새 버전을 낼 때 맨 위에 추가) */
 val ReleaseNotes = listOf(
     ReleaseNote(
+        "0.5.17",
+        "새 앱 아이콘",
+        "홈 화면 앱 아이콘을 파란 바탕에 할 일 카드와 체크 표시가 있는 새 로고로 바꿨어요."
+    ),
+    ReleaseNote(
         "0.5.16",
         "루틴에 기간 정하기",
         "루틴을 만들 때 시작일과 끝나는 날을 정해요 (최대 3개월, 넘기면 알림창이 떠요). 1주 / 한 달 / 3개월로 빠르게 고를 수도 있어요.\n" +
