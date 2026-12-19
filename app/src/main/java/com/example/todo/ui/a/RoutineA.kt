@@ -69,6 +69,7 @@ import com.example.todo.ui.MonthGrid
 import com.example.todo.ui.MonthNav
 import com.example.todo.ui.WeekdayHeader
 import com.example.todo.ui.koDayShort
+import com.example.todo.ui.theme.DangerRed
 import com.example.todo.ui.theme.SatBlue
 import com.example.todo.ui.theme.SunRed
 import java.time.DayOfWeek
@@ -448,6 +449,9 @@ internal fun RoutineListSheet(
 ) {
     val routines by vm.routines.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    /** 지우기 확인 창: 지울 루틴과 같이 지워질 할 일 수 */
+    var confirm by remember { mutableStateOf<Pair<Routine, Int>?>(null) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -475,7 +479,7 @@ internal fun RoutineListSheet(
                 )
             }
             Spacer(Modifier.height(6.dp))
-            Text("루틴을 지우면 오늘 이후의 안 끝낸 할 일도 같이 지워져요", fontSize = 12.sp, color = A.Sub)
+            Text("루틴을 지우면 오늘을 포함해 앞으로 남은 안 끝낸 할 일도 같이 지워져요. 지난 할 일과 끝낸 할 일은 남아요", fontSize = 12.sp, color = A.Sub)
             Spacer(Modifier.height(12.dp))
             if (routines.isEmpty()) {
                 Text("아직 루틴이 없어요", fontSize = 15.sp, color = A.Sub, modifier = Modifier.padding(vertical = 16.dp))
@@ -500,12 +504,33 @@ internal fun RoutineListSheet(
                         modifier = Modifier
                             .size(40.dp)
                             .clip(CircleShape)
-                            .clickable { vm.deleteRoutine(r) }
+                            .clickable { scope.launch { confirm = r to vm.routineOpenCount(r) } }
                             .semantics { contentDescription = "${r.title} 루틴 지우기" },
                     ) { Text("✕", color = A.Sub, fontSize = 16.sp) }
                 }
             }
         }
+    }
+
+    confirm?.let { (r, n) ->
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text("'${r.title}' 루틴을 지울까요?") },
+            text = {
+                Text(
+                    if (n > 0) "오늘을 포함해 앞으로 남은 안 끝낸 할 일 ${n}개도 같이 지워져요.\n지난 할 일과 끝낸 할 일은 남아요."
+                    else "앞으로 남은 할 일은 없어요. 지난 할 일과 끝낸 할 일은 남아요.",
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.deleteRoutine(r)
+                    confirm = null
+                }) { Text("지우기", color = DangerRed) }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("취소", color = A.Sub) } },
+            containerColor = A.Card,
+        )
     }
 }
 

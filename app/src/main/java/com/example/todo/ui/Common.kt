@@ -58,6 +58,12 @@ data class ReleaseNote(val version: String, val title: String, val note: String)
 /** 업데이트 내역 (새 버전을 낼 때 맨 위에 추가) */
 val ReleaseNotes = listOf(
     ReleaseNote(
+        "0.5.18",
+        "루틴 지우기 전에 확인",
+        "루틴 목록에서 ✕를 누르면 바로 지우지 않고, 같이 지워질 할 일 수를 알려 주는 확인 창이 떠요.\n" +
+            "같이 지워지는 할 일은 오늘을 포함해 앞으로 남은 안 끝낸 할 일이에요. 지난 할 일과 끝낸 할 일은 남아요."
+    ),
+    ReleaseNote(
         "0.5.17",
         "새 앱 아이콘",
         "홈 화면 앱 아이콘을 파란 바탕에 할 일 카드와 체크 표시가 있는 새 로고로 바꿨어요."

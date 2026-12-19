@@ -63,7 +63,11 @@ interface RoutineDao {
     @Query("DELETE FROM routine_log WHERE routineId = :id")
     suspend fun deleteLogs(id: Long)
 
-    /** 오늘 이후의 안 끝낸 할 일 (루틴을 지울 때 같이 지울 것) */
+    /** 오늘을 포함해 앞으로 남은 안 끝낸 할 일 수 (지우기 확인 창용) */
+    @Query("SELECT COUNT(*) FROM todos WHERE routineId = :id AND isDone = 0 AND date >= :fromDay")
+    suspend fun countOpenFrom(id: Long, fromDay: Long): Int
+
+    /** 오늘을 포함해 앞으로 남은 안 끝낸 할 일 (루틴을 지울 때 같이 지울 것) */
     @Query("SELECT * FROM todos WHERE routineId = :id AND isDone = 0 AND date >= :fromDay")
     suspend fun openTodosFrom(id: Long, fromDay: Long): List<Todo>
 
@@ -73,7 +77,7 @@ interface RoutineDao {
     @Query("DELETE FROM todos WHERE routineId = :id AND isDone = 0 AND date >= :fromDay")
     suspend fun deleteOpenTodosFrom(id: Long, fromDay: Long)
 
-    /** 루틴 지우기: 지난 할 일과 끝낸 할 일은 남기고, 오늘 이후의 안 끝낸 할 일은 같이 지워요 */
+    /** 루틴 지우기: 지난 할 일과 끝낸 할 일은 남기고, 오늘을 포함해 앞으로 남은 안 끝낸 할 일은 같이 지워요 */
     @Transaction
     suspend fun deleteRoutine(id: Long, today: LocalDate) {
         deleteOpenSubtasksFrom(id, today.toEpochDay())

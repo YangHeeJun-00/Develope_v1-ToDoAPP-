@@ -256,7 +256,11 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 루틴 지우기: 지난 할 일과 끝낸 할 일은 남고, 오늘 이후의 안 끝낸 할 일은 같이 지워져요 */
+    /** 루틴을 지우면 같이 지워질 할 일 수 (오늘 포함, 안 끝낸 것만) */
+    suspend fun routineOpenCount(routine: Routine): Int =
+        routineDao.countOpenFrom(routine.id, LocalDate.now().toEpochDay())
+
+    /** 루틴 지우기: 지난 할 일과 끝낸 할 일은 남고, 오늘을 포함해 앞으로 남은 안 끝낸 할 일은 같이 지워져요 */
     fun deleteRoutine(routine: Routine) {
         viewModelScope.launch {
             val today = LocalDate.now()
