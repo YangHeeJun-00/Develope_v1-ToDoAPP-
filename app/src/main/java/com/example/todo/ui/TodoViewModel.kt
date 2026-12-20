@@ -32,6 +32,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.YearMonth
@@ -300,6 +302,7 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     init {
+        syncTeam()
         refreshScores()
         // T.0.0.2: 예전 '축구' 카테고리 이름을 '⚽ 해외축구'로 (경기가 들어 있는 카테고리만)
         viewModelScope.launch {
@@ -330,41 +333,95 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 경기를 할 일로 추가: '축구' 카테고리(없으면 만들어요), 킥오프 알람, 2시간 일정 */
+    /** 축구 카테고리 id ('⚽ 해외축구', 없으면 만들고 예전 '축구'면 이름을 바꿔요) */
+    private suspend fun footballCategoryId(): Long? {
+        val cats = dao.getCategories().first()
+        cats.firstOrNull { it.name == FOOTBALL_CATEGORY }?.let { return it.id }
+        cats.firstOrNull { it.name == OLD_FOOTBALL_CATEGORY }?.let { old ->
+            dao.updateCategory(old.id, FOOTBALL_CATEGORY, old.colorIndex)
+            return old.id
+        }
+        dao.insertCategory(Category(name = FOOTBALL_CATEGORY, colorIndex = 3))
+        return dao.getCategories().first().firstOrNull { it.name == FOOTBALL_CATEGORY }?.id
+    }
+
+    /** 경기 하나를 할 일 + 경기 줄로 넣어요. 끝난 경기는 스코어를 채우고 끝낸 할 일로 */
+    private suspend fun insertMatch(f: Fixture, categoryId: Long?) {
+        val t = f.time
+        val done = f.finished && f.homeScore != null && f.awayScore != null
+        val todo = Todo(
+            title = "${f.home} vs ${f.away}",
+            date = t.toLocalDate().toEpochDay(),
+            categoryId = categoryId,
+            alarmMinute = t.hour * 60 + t.minute,
+            durationMinutes = 120,
+            isDone = done,
+        )
+        val id = dao.insert(todo)
+        Alarms.schedule(app, todo.copy(id = id))
+        matchDao.insert(
+            Match(
+                todoId = id, apiId = f.apiId, homeId = f.homeId, awayId = f.awayId,
+                home = f.home, away = f.away, round = f.round, kickoff = f.kickoff,
+                homeScore = if (done) f.homeScore else null,
+                awayScore = if (done) f.awayScore else null,
+            ),
+        )
+    }
+
+    /** 경기 하나를 할 일로 추가 (예전 경기 추가 화면용) */
     fun addMatch(f: Fixture) {
-        viewModelScope.launch {
-            val cats = dao.getCategories().first()
-            var cat = cats.firstOrNull { it.name == FOOTBALL_CATEGORY }
-            if (cat == null) {
-                cats.firstOrNull { it.name == OLD_FOOTBALL_CATEGORY }?.let { old ->
-                    dao.updateCategory(old.id, FOOTBALL_CATEGORY, old.colorIndex)
-                    cat = old.copy(name = FOOTBALL_CATEGORY)
+        viewModelScope.launch { insertMatch(f, footballCategoryId()) }
+    }
+
+    /** 불러오기 결과: 새로 넣은 경기, 시각이 바뀐 경기, 채운 스코어 */
+    data class SyncResult(val added: Int, val moved: Int, val scored: Int)
+
+    /**
+     * 응원팀 이번 시즌 EPL 경기를 맞춰요 (T.0.0.3).
+     * 없는 경기는 지난 경기까지 모두 할 일로 넣고, 리그가 시각을 바꾼 경기는 할 일 날짜·알람도 옮기고,
+     * 끝난 경기는 스코어를 채워요. 응원팀을 고를 때, 앱을 열 때, 축구 기록 화면을 열 때 불러요.
+     */
+    fun syncTeam(onDone: (SyncResult?, String?) -> Unit = { _, _ -> }) {
+        viewModelScope.launch { syncLock.withLock {
+            val key = football.apiKey.value
+            val team = football.teamId.value
+            if (!football.enabled.value || key.isBlank() || team == null) return@launch onDone(null, null)
+            val fixtures = runCatching { FootballApi.season(key, team) }
+                .getOrElse { return@launch onDone(null, it.message ?: "불러오지 못했어요") }
+            val have = matchDao.getMatches().first().filter { it.apiId != null }.associateBy { it.apiId }
+            val catId = footballCategoryId()
+            var added = 0
+            var moved = 0
+            var scored = 0
+            fixtures.forEach { f ->
+                val m = have[f.apiId]
+                if (m == null) {
+                    insertMatch(f, catId)
+                    added++
+                    return@forEach
+                }
+                if (f.finished && f.homeScore != null && f.awayScore != null && !m.hasScore) {
+                    matchDao.setScore(m.id, f.homeScore, f.awayScore)
+                    scored++
+                }
+                if (!f.finished && f.kickoff != m.kickoff) {
+                    matchDao.update(m.copy(kickoff = f.kickoff, round = f.round ?: m.round))
+                    dao.getTodo(m.todoId)?.let { todo ->
+                        val t = f.time
+                        val moved2 = todo.copy(date = t.toLocalDate().toEpochDay(), alarmMinute = t.hour * 60 + t.minute)
+                        dao.update(moved2)
+                        Alarms.schedule(app, moved2)
+                    }
+                    moved++
                 }
             }
-            if (cat == null) {
-                dao.insertCategory(Category(name = FOOTBALL_CATEGORY, colorIndex = 3))
-                cat = dao.getCategories().first().firstOrNull { it.name == FOOTBALL_CATEGORY }
-            }
-            val t = f.time
-            val todo = Todo(
-                title = "${f.home} vs ${f.away}",
-                date = t.toLocalDate().toEpochDay(),
-                categoryId = cat?.id,
-                alarmMinute = t.hour * 60 + t.minute,
-                durationMinutes = 120,
-            )
-            val id = dao.insert(todo)
-            Alarms.schedule(app, todo.copy(id = id))
-            matchDao.insert(
-                Match(
-                    todoId = id, apiId = f.apiId, homeId = f.homeId, awayId = f.awayId,
-                    home = f.home, away = f.away, round = f.round, kickoff = f.kickoff,
-                    homeScore = if (f.finished) f.homeScore else null,
-                    awayScore = if (f.finished) f.awayScore else null,
-                ),
-            )
-        }
+            onDone(SyncResult(added, moved, scored), null)
+        } }
     }
+
+    /** 불러오기가 겹쳐서 같은 경기가 두 번 들어가지 않게 */
+    private val syncLock = Mutex()
 
     /** 결과 저장 (스코어·득점자·한줄평). done이면 할 일도 끝낸 것으로 */
     fun saveMatchResult(match: Match, home: Int?, away: Int?, scorers: String, review: String, todo: Todo?, done: Boolean) {

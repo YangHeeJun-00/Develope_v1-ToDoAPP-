@@ -284,6 +284,12 @@ object FootballApi {
             .take(12)
     }
 
+    /** 응원팀의 이번 시즌 EPL 경기 전부 (지난 경기 + 남은 경기, 날짜순) */
+    suspend fun season(key: String, teamId: Long): List<Fixture> = withContext(Dispatchers.IO) {
+        val arr = get("/teams/$teamId/matches?competitions=PL", key).getJSONArray("matches")
+        (0 until arr.length()).map { parse(arr.getJSONObject(it)) }.sortedBy { it.kickoff }
+    }
+
     /** 경기 id들의 지금 상태 (스코어 채우기) */
     suspend fun matches(key: String, ids: List<Long>): List<Fixture> = withContext(Dispatchers.IO) {
         if (ids.isEmpty()) return@withContext emptyList()

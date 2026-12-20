@@ -162,8 +162,8 @@ internal fun RoutineMenuButton(onAdd: () -> Unit, onList: () -> Unit, onFootball
                     },
                     text = {
                         Column(Modifier.padding(vertical = 4.dp)) {
-                            Text("EPL 경기 추가", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = A.Text)
-                            Text("응원팀 경기를 할 일로 넣어요", fontSize = 12.sp, color = A.Sub)
+                            Text("EPL 경기 불러오기", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = A.Text)
+                            Text("응원팀 이번 시즌 경기를 할 일로 넣어요", fontSize = 12.sp, color = A.Sub)
                         }
                     },
                     onClick = {

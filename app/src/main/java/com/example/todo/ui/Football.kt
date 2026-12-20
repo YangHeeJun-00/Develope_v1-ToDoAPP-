@@ -156,7 +156,19 @@ private fun SmallButton(text: String, filled: Boolean = true, onClick: () -> Uni
 
 // ───────────────────────── 경기 추가 ─────────────────────────
 
-/** 응원팀의 다가오는 EPL 경기를 불러와 눌러서 할 일로 추가해요 */
+/** 불러오기 결과 한 줄 */
+internal fun syncText(r: TodoViewModel.SyncResult): String =
+    if (r.added == 0 && r.moved == 0 && r.scored == 0) "모든 경기가 이미 들어 있어요"
+    else listOfNotNull(
+        r.added.takeIf { it > 0 }?.let { "새로 넣은 경기 ${it}개" },
+        r.moved.takeIf { it > 0 }?.let { "시각이 바뀐 경기 ${it}개" },
+        r.scored.takeIf { it > 0 }?.let { "채운 스코어 ${it}개" },
+    ).joinToString(" · ")
+
+/**
+ * 홈 ☰ > EPL 경기 불러오기 (T.0.0.3): 응원팀 이번 시즌 경기를 지난 경기까지 모두 할 일로 넣어요.
+ * 열면 바로 한 번 맞추고, 다가오는 경기 몇 개를 보여 줘요.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MatchAddSheet(vm: TodoViewModel, onDismiss: () -> Unit) {
@@ -165,20 +177,20 @@ fun MatchAddSheet(vm: TodoViewModel, onDismiss: () -> Unit) {
     val teamName by vm.football.teamName.collectAsStateWithLifecycle()
     val matches by vm.matches.collectAsStateWithLifecycle()
     var settingsOpen by remember { mutableStateOf(false) }
-    var list by remember { mutableStateOf<List<Fixture>?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var reload by remember { mutableIntStateOf(0) }
-    val added = matches.mapNotNull { it.apiId }.toSet()
-
-    LaunchedEffect(key, teamId, reload) {
-        val t = teamId
-        list = null
-        error = null
-        if (key.isBlank() || t == null) return@LaunchedEffect
-        runCatching { FootballApi.upcoming(key, t) }
-            .onSuccess { list = it }
-            .onFailure { error = it.message ?: "불러오지 못했어요" }
+    var busy by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf<String?>(null) }
+    val sync = {
+        busy = true
+        status = null
+        vm.syncTeam { r, err ->
+            busy = false
+            status = err ?: r?.let(::syncText)
+        }
     }
+    LaunchedEffect(key, teamId) { if (key.isNotBlank() && teamId != null) sync() }
+    val now = System.currentTimeMillis()
+    val mine = matches.filter { teamId != null && (it.homeId == teamId || it.awayId == teamId) && it.season == currentSeason() }
+    val upcoming = mine.filter { it.kickoff > now - 2 * 60 * 60 * 1000L }.sortedBy { it.kickoff }.take(5)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -194,33 +206,35 @@ fun MatchAddSheet(vm: TodoViewModel, onDismiss: () -> Unit) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     SheetTitle(
-                        "EPL 경기 추가",
-                        if (teamId != null) "${EplNames.emoji(teamId)} $teamName · 다가오는 경기" else "응원팀을 먼저 골라 주세요",
+                        "EPL 경기 불러오기",
+                        if (teamId != null) "${EplNames.emoji(teamId)} $teamName · ${seasonLabel(currentSeason())} ${mine.size}경기" else "응원팀을 먼저 골라 주세요",
                     )
                 }
                 SmallButton("설정", filled = false) { settingsOpen = true }
             }
             Spacer(Modifier.height(14.dp))
-            when {
-                key.isBlank() || teamId == null -> {
-                    Text(
-                        "football-data.org에서 받은 무료 API 키와 응원팀을 설정하면 다가오는 경기가 여기에 떠요.",
-                        fontSize = 14.sp,
-                        color = A.Sub,
-                    )
-                    Spacer(Modifier.height(14.dp))
-                    MainButton("API 키와 응원팀 설정") { settingsOpen = true }
+            if (key.isBlank() || teamId == null) {
+                Text(
+                    "football-data.org에서 받은 무료 API 키와 응원팀을 설정하면, 그 팀의 이번 시즌 EPL 경기가 지난 경기까지 모두 할 일로 들어와요.",
+                    fontSize = 14.sp,
+                    color = A.Sub,
+                )
+                Spacer(Modifier.height(14.dp))
+                MainButton("API 키와 응원팀 설정") { settingsOpen = true }
+            } else {
+                Text(
+                    "응원팀의 이번 시즌 경기가 모두 '⚽ 해외축구' 할 일로 들어가 있어요. 끝난 경기는 스코어와 함께 끝낸 할 일로, 남은 경기는 킥오프 알림과 함께 들어가요. 앱을 열 때마다 바뀐 시각과 스코어를 맞춰요.",
+                    fontSize = 13.sp,
+                    color = A.Sub,
+                )
+                Spacer(Modifier.height(12.dp))
+                MainButton(if (busy) "불러오는 중…" else "지금 다시 불러오기", enabled = !busy) { sync() }
+                status?.let {
+                    Spacer(Modifier.height(8.dp))
+                    Text(it, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = A.Primary)
                 }
-                error != null -> {
-                    Text(error ?: "", fontSize = 14.sp, color = A.Sub)
-                    Spacer(Modifier.height(12.dp))
-                    SmallButton("다시 불러오기") { reload++ }
-                }
-                list == null -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = A.Primary, strokeWidth = 3.dp, modifier = Modifier.size(28.dp))
-                }
-                list.orEmpty().isEmpty() -> Text("남은 EPL 경기가 없어요.", fontSize = 14.sp, color = A.Sub)
-                else -> {
+                if (upcoming.isNotEmpty()) {
+                    Label("다가오는 경기")
                     Column(
                         Modifier
                             .fillMaxWidth()
@@ -228,35 +242,26 @@ fun MatchAddSheet(vm: TodoViewModel, onDismiss: () -> Unit) {
                             .background(A.LightBlue)
                             .padding(horizontal = 14.dp),
                     ) {
-                        list.orEmpty().forEachIndexed { i, f ->
+                        upcoming.forEachIndexed { i, m ->
                             if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(A.Card.copy(alpha = 0.7f)))
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 8.dp),
-                            ) {
-                                Column(Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(f.whenText(), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = A.Text)
-                                        if (f.timeTbd) Text("  시간 미정", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = A.Sub)
-                                    }
-                                    Text(
-                                        (f.round?.let { "${it}R · " } ?: "") + "${f.home} vs ${f.away}",
-                                        fontSize = 13.sp,
-                                        color = A.Sub,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                if (f.apiId in added) {
-                                    Text("✓ 추가됨", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = A.Primary)
-                                } else {
-                                    SmallButton("추가") { vm.addMatch(f) }
-                                }
+                            val t = java.time.Instant.ofEpochMilli(m.kickoff).atZone(java.time.ZoneId.systemDefault())
+                            Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                                Text(
+                                    "%02d.%02d (%s) %02d:%02d".format(t.monthValue, t.dayOfMonth, KO_DOW[t.dayOfWeek.value - 1], t.hour, t.minute),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = A.Text,
+                                )
+                                Text(
+                                    (m.round?.let { "${it}R · " } ?: "") + "${m.home} vs ${m.away}",
+                                    fontSize = 13.sp,
+                                    color = A.Sub,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
-                    Text("추가하면 킥오프 알림과 2시간 일정이 같이 들어가고 '⚽ 해외축구' 카테고리에 모여요. 시간은 이 폰의 시간대예요. '시간 미정' 경기는 리그가 시각을 정하기 전이라 나중에 바뀔 수 있어요.", fontSize = 12.sp, color = A.Sub)
                 }
             }
         }
@@ -275,6 +280,7 @@ fun FootballSettingsSheet(vm: TodoViewModel, onDismiss: () -> Unit) {
     var teams by remember { mutableStateOf<List<Pair<Long, String>>?>(null) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var picked by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val load = {
         vm.football.setApiKey(key)
@@ -325,6 +331,12 @@ fun FootballSettingsSheet(vm: TodoViewModel, onDismiss: () -> Unit) {
             val list = teams
             if (list != null) {
                 Label("응원팀")
+                Text("팀을 고르면 그 팀의 이번 시즌 EPL 경기가 지난 경기까지 모두 할 일로 들어와요.", fontSize = 12.sp, color = A.Sub)
+                picked?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text(it, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = A.Primary)
+                }
+                Spacer(Modifier.height(8.dp))
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Bg)) {
                     list.forEachIndexed { i, (id, name) ->
                         if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(A.Divider))
@@ -334,7 +346,11 @@ fun FootballSettingsSheet(vm: TodoViewModel, onDismiss: () -> Unit) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = 48.dp)
-                                .clickable { vm.football.setTeam(id, name) }
+                                .clickable {
+                                    vm.football.setTeam(id, name)
+                                    picked = "$name 경기를 불러오는 중…"
+                                    vm.syncTeam { r, err -> picked = err ?: r?.let { "$name · " + syncText(it) } }
+                                }
                                 .padding(horizontal = 14.dp),
                         ) {
                             Text(EplNames.emoji(id), fontSize = 16.sp)
@@ -569,7 +585,10 @@ fun FootballScreen(vm: TodoViewModel, onBack: () -> Unit, modifier: Modifier = M
     var addOpen by remember { mutableStateOf(false) }
     var openId by rememberSaveable { mutableStateOf<Long?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(Unit) { vm.refreshScores { note = it } }
+    LaunchedEffect(Unit) {
+        vm.syncTeam { _, err -> if (err != null) note = err }
+        vm.refreshScores { if (it != null) note = it }
+    }
     val sum = seasonSummary(matches, teamId, season)
     val seasons = (matches.map { it.season } + currentSeason()).distinct().sortedDescending()
 
@@ -650,13 +669,13 @@ fun FootballScreen(vm: TodoViewModel, onBack: () -> Unit, modifier: Modifier = M
             Spacer(Modifier.height(16.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("경기 기록", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = A.Text, modifier = Modifier.weight(1f))
-                SmallButton("+ EPL 경기 추가") { addOpen = true }
+                SmallButton("불러오기") { addOpen = true }
             }
             Spacer(Modifier.height(8.dp))
             Card {
                 if (sum.games.isEmpty()) {
                     Text(
-                        "아직 기록한 경기가 없어요. 홈 ☰ 메뉴나 위의 + 버튼으로 경기를 추가해 보세요.",
+                        "아직 경기가 없어요. 오른쪽 위 톱니바퀴에서 API 키와 응원팀을 정하면 이번 시즌 경기가 모두 들어와요.",
                         fontSize = 14.sp,
                         color = A.Sub,
                         modifier = Modifier.padding(16.dp),
