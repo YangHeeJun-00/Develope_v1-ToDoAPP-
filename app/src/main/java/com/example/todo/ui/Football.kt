@@ -53,6 +53,7 @@ import com.example.todo.data.EplNames
 import com.example.todo.data.Fixture
 import com.example.todo.data.FootballApi
 import com.example.todo.data.Match
+import com.example.todo.data.Standing
 import com.example.todo.data.Todo
 import com.example.todo.ui.theme.A
 import com.example.todo.ui.theme.DangerRed
@@ -590,8 +591,14 @@ fun FootballScreen(vm: TodoViewModel, onBack: () -> Unit, modifier: Modifier = M
     var note by remember { mutableStateOf<String?>(null) }
     var leagueOpen by rememberSaveable { mutableStateOf(false) }
     androidx.activity.compose.BackHandler(enabled = leagueOpen) { leagueOpen = false }
+    var tableOpen by rememberSaveable { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = tableOpen) { tableOpen = false }
     if (leagueOpen) {
         LeagueScreen(vm, onBack = { leagueOpen = false }, modifier = modifier)
+        return
+    }
+    if (tableOpen) {
+        StandingsScreen(vm, onBack = { tableOpen = false }, modifier = modifier)
         return
     }
     LaunchedEffect(Unit) {
@@ -689,6 +696,21 @@ fun FootballScreen(vm: TodoViewModel, onBack: () -> Unit, modifier: Modifier = M
                     Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
                         Text("📅 EPL 일정", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = A.Text)
                         Text("리그 전체 경기와 결과를 라운드별로 봐요", fontSize = 12.sp, color = A.Sub)
+                    }
+                    Text("›", fontSize = 20.sp, color = A.Sub)
+                }
+                Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(A.Divider))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { tableOpen = true }
+                        .heightIn(min = 60.dp)
+                        .padding(horizontal = 16.dp),
+                ) {
+                    Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                        Text("🏆 EPL 순위표", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = A.Text)
+                        Text("지금 순위와 승점을 봐요", fontSize = 12.sp, color = A.Sub)
                     }
                     Text("›", fontSize = 20.sp, color = A.Sub)
                 }
@@ -948,5 +970,123 @@ private fun LeagueRow(f: Fixture, mine: Boolean, added: Boolean, onLongPress: ()
         )
         Text(f.away, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = A.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         Text(if (added) "✓" else "", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = A.Primary, modifier = Modifier.width(14.dp))
+    }
+}
+
+// ───────────────────────── EPL 순위표 (T.0.0.8) ─────────────────────────
+
+/**
+ * 축구 기록 > EPL 순위표: 순위, 팀, 경기, 승, 무, 패, 득실, 승점.
+ * 응원팀 줄은 파랗게, 왼쪽 띠는 1~4위(챔스권) 파랑, 18~20위(강등권) 빨강.
+ */
+@Composable
+fun StandingsScreen(vm: TodoViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val table by vm.standings.collectAsStateWithLifecycle()
+    val teamId by vm.football.teamId.collectAsStateWithLifecycle()
+    var error by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { vm.loadStandings { error = it } }
+
+    Column(modifier.fillMaxSize().background(A.Bg).statusBarsPadding()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onBack),
+            ) { Text("‹", fontSize = 28.sp, color = A.Text) }
+            Text("축구 기록", fontSize = 15.sp, color = A.Sub, modifier = Modifier.weight(1f))
+            SmallButton("새로고침", filled = false) {
+                error = null
+                vm.loadStandings(force = true) { error = it }
+            }
+        }
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+            Text("EPL 순위표", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = A.Text, modifier = Modifier.padding(start = 4.dp))
+            Text(seasonLabel(currentSeason()), fontSize = 13.sp, color = A.Sub, modifier = Modifier.padding(start = 4.dp))
+            Spacer(Modifier.height(12.dp))
+            val list = table
+            when {
+                error != null && list == null -> Text(error ?: "", fontSize = 14.sp, color = A.Sub)
+                list == null -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = A.Primary, strokeWidth = 3.dp, modifier = Modifier.size(28.dp))
+                }
+                else -> {
+                    Card {
+                        StandingRow(null, false)
+                        list.forEach { st ->
+                            Box(Modifier.fillMaxWidth().padding(horizontal = 10.dp).height(1.dp).background(A.Divider))
+                            StandingRow(st, st.teamId == teamId)
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 4.dp)) {
+                        Box(Modifier.size(width = 4.dp, height = 12.dp).clip(RoundedCornerShape(2.dp)).background(A.Primary))
+                        Text("  챔피언스리그권(1~4위)    ", fontSize = 12.sp, color = A.Sub)
+                        Box(Modifier.size(width = 4.dp, height = 12.dp).clip(RoundedCornerShape(2.dp)).background(DangerRed))
+                        Text("  강등권(18~20위)", fontSize = 12.sp, color = A.Sub)
+                    }
+                    error?.let {
+                        Spacer(Modifier.height(6.dp))
+                        Text(it, fontSize = 12.sp, color = A.Sub, modifier = Modifier.padding(start = 4.dp))
+                    }
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+/** 순위표 한 줄 (st가 null이면 머리줄) */
+@Composable
+private fun StandingRow(st: Standing?, mine: Boolean) {
+    val head = st == null
+    val zone = when {
+        st == null -> Color.Transparent
+        st.position <= 4 -> A.Primary
+        st.position >= 18 -> DangerRed
+        else -> Color.Transparent
+    }
+    val size = if (head) 11.sp else 13.sp
+    val color = if (head) A.Sub else A.Text
+    val weight = if (head) FontWeight.Bold else FontWeight.Medium
+    @Composable
+    fun Num(text: String, w: Int, bold: Boolean = false) = Text(
+        text,
+        fontSize = size,
+        fontWeight = if (bold && !head) FontWeight.Black else weight,
+        color = color,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.width(w.dp),
+    )
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (mine) A.LightBlue else Color.Transparent)
+            .heightIn(min = if (head) 34.dp else 42.dp)
+            .padding(end = 8.dp),
+    ) {
+        Box(Modifier.width(4.dp).height(if (head) 0.dp else 26.dp).background(zone))
+        Num(st?.position?.toString() ?: "순위", 34, bold = true)
+        Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            if (st != null) Text(EplNames.emoji(st.teamId) + " ", fontSize = 12.sp)
+            Text(
+                st?.team ?: "팀",
+                fontSize = size,
+                fontWeight = if (mine) FontWeight.ExtraBold else if (head) FontWeight.Bold else FontWeight.SemiBold,
+                color = color,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Num(st?.played?.toString() ?: "경기", 30)
+        Num(st?.won?.toString() ?: "승", 24)
+        Num(st?.draw?.toString() ?: "무", 24)
+        Num(st?.lost?.toString() ?: "패", 24)
+        Num(st?.goalDiff?.let { if (it > 0) "+$it" else "$it" } ?: "득실", 34)
+        Num(st?.points?.toString() ?: "승점", 34, bold = true)
     }
 }

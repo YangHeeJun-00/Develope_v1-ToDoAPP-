@@ -108,6 +108,22 @@ data class Fixture(
     val timeTbd: Boolean get() = status == "SCHEDULED" || status == "POSTPONED"
 }
 
+/** 순위표 한 줄 */
+data class Standing(
+    val position: Int,
+    val teamId: Long,
+    val team: String,
+    val played: Int,
+    val won: Int,
+    val draw: Int,
+    val lost: Int,
+    val goalsFor: Int,
+    val goalsAgainst: Int,
+    val points: Int,
+) {
+    val goalDiff: Int get() = goalsFor - goalsAgainst
+}
+
 /** EPL 팀 (API id, 한글 이름, 이모지). 목록에 없는 팀은 API의 짧은 영어 이름을 그대로 써요. */
 data class EplTeam(val id: Long, val name: String, val emoji: String)
 
@@ -288,6 +304,32 @@ object FootballApi {
     suspend fun season(key: String, teamId: Long): List<Fixture> = withContext(Dispatchers.IO) {
         val arr = get("/teams/$teamId/matches?competitions=PL", key).getJSONArray("matches")
         (0 until arr.length()).map { parse(arr.getJSONObject(it)) }.sortedBy { it.kickoff }
+    }
+
+    /** EPL 순위표 (전체 순위, 1위부터) */
+    suspend fun standings(key: String): List<Standing> = withContext(Dispatchers.IO) {
+        val groups = get("/competitions/PL/standings", key).getJSONArray("standings")
+        val total = (0 until groups.length()).map { groups.getJSONObject(it) }
+            .firstOrNull { it.optString("type") == "TOTAL" } ?: groups.getJSONObject(0)
+        val table = total.getJSONArray("table")
+        (0 until table.length()).map { i ->
+            val row = table.getJSONObject(i)
+            val t = row.getJSONObject("team")
+            val id = t.optLong("id")
+            val en = t.optString("shortName").takeIf { it.isNotBlank() && it != "null" } ?: t.optString("name")
+            Standing(
+                position = row.optInt("position"),
+                teamId = id,
+                team = EplNames.name(id, en),
+                played = row.optInt("playedGames"),
+                won = row.optInt("won"),
+                draw = row.optInt("draw"),
+                lost = row.optInt("lost"),
+                goalsFor = row.optInt("goalsFor"),
+                goalsAgainst = row.optInt("goalsAgainst"),
+                points = row.optInt("points"),
+            )
+        }.sortedBy { it.position }
     }
 
     /** EPL 이번 시즌 전체 경기 (380경기, 날짜순). 축구 기록 > EPL 일정에서 라운드별로 보여 줘요 */
