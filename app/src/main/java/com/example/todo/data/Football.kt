@@ -51,7 +51,15 @@ data class Match(
     val hasScore: Boolean get() = homeScore != null && awayScore != null
     val scoreText: String? get() = if (hasScore) "$homeScore–$awayScore" else null
     val date: LocalDate get() = Instant.ofEpochMilli(kickoff).atZone(ZoneId.systemDefault()).toLocalDate()
-    fun scorerList(): List<String> = scorers.lines().map { it.trim() }.filter { it.isNotEmpty() }
+    /**
+     * 경기 요약 (T.0.0.9부터 득점자·한줄평을 한 칸으로). 예전에 따로 적은 득점자가 있으면 앞에 붙여 보여 줘요.
+     * 새로 저장하면 review 칸에 요약이 들어가고 scorers는 비워요 (DB 구조는 그대로).
+     */
+    val summary: String get() = listOf(scorers.trim(), review.trim()).filter { it.isNotEmpty() }.joinToString("\n")
+
+    /** 요약에서 득점 줄만 ("손흥민 23'", "케인 45+2분"처럼 숫자 뒤에 ' 나 분이 붙은 줄) */
+    fun scorerList(): List<String> = summary.lines().map { it.trim() }
+        .filter { it.isNotEmpty() && Regex("""\d+(\+\d+)?\s*['’분]""").containsMatchIn(it) }
 
     /** 시즌 시작 해 (8월~다음 해 7월을 한 시즌으로: 2025-08 ~ 2026-07 → 2025) */
     val season: Int get() = date.let { if (it.monthValue >= 8) it.year else it.year - 1 }

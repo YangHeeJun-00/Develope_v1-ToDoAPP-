@@ -422,8 +422,7 @@ fun MatchResultSheet(vm: TodoViewModel, match: Match, todo: Todo?, onDismiss: ()
     val scope = rememberCoroutineScope()
     var home by rememberSaveable(match.id) { mutableStateOf(match.homeScore) }
     var away by rememberSaveable(match.id) { mutableStateOf(match.awayScore) }
-    var scorers by rememberSaveable(match.id) { mutableStateOf(match.scorers) }
-    var review by rememberSaveable(match.id) { mutableStateOf(match.review) }
+    var summary by rememberSaveable(match.id) { mutableStateOf(match.summary) }
     val close = { scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() } }
     val t = java.time.Instant.ofEpochMilli(match.kickoff).atZone(java.time.ZoneId.systemDefault())
     val sub = (match.round?.let { "EPL ${it}R · " } ?: "") + "%d월 %d일 %02d:%02d".format(t.monthValue, t.dayOfMonth, t.hour, t.minute)
@@ -470,33 +469,23 @@ fun MatchResultSheet(vm: TodoViewModel, match: Match, todo: Todo?, onDismiss: ()
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            Label("득점자")
+            Label("경기 요약")
             HintField(
-                value = scorers,
-                onValueChange = { scorers = it },
-                hint = "한 줄에 한 명씩 (예: 손흥민 23')",
+                value = summary,
+                onValueChange = { summary = it },
+                hint = "득점자, 명장면, 한줄평을 자유롭게 (예: 손흥민 23')",
                 textColor = A.Text,
                 hintColor = A.Sub,
                 cursorColor = A.Primary,
-                lines = 4,
+                lines = 6,
                 fontSize = 15,
                 modifier = fieldModifier,
             )
-            Label("한줄평")
-            HintField(
-                value = review,
-                onValueChange = { review = it },
-                hint = "이 경기 어땠나요?",
-                textColor = A.Text,
-                hintColor = A.Sub,
-                cursorColor = A.Primary,
-                lines = 2,
-                fontSize = 15,
-                modifier = fieldModifier,
-            )
+            Spacer(Modifier.height(6.dp))
+            Text("\"이름 23'\"처럼 적은 줄은 득점으로 세어 최다 득점에 반영돼요.", fontSize = 12.sp, color = A.Sub)
             Spacer(Modifier.height(20.dp))
             MainButton("결과 저장") {
-                vm.saveMatchResult(match, home, away, scorers, review, todo, done = true)
+                vm.saveMatchResult(match, home, away, "", summary, todo, done = true)
                 close()
             }
         }
@@ -780,8 +769,8 @@ private fun MatchRow(m: Match, teamId: Long?, onClick: () -> Unit) {
         )
         Column(Modifier.weight(1f)) {
             Text("${m.home} vs ${m.away}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = A.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (m.review.isNotBlank()) {
-                Text(m.review, fontSize = 12.sp, color = A.Sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (m.summary.isNotBlank()) {
+                Text(m.summary.lines().first { it.isNotBlank() }, fontSize = 12.sp, color = A.Sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         Text(
