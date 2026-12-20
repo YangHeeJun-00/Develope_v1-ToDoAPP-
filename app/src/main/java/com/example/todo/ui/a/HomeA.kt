@@ -112,6 +112,7 @@ import com.example.todo.ui.TodoOptionsSheet
 import com.example.todo.ui.MatchAddSheet
 import com.example.todo.ui.MatchResultSheet
 import com.example.todo.ui.ScoreBadge
+import com.example.todo.ui.MatchRoundTag
 import com.example.todo.data.Match
 import com.example.todo.ui.TodoViewModel
 import com.example.todo.ui.UNCATEGORIZED
@@ -975,6 +976,7 @@ private fun TodoCardA(
                     if (editing == null) AlarmTag(todo)
                 }
                 TripTagLine(todo)
+                MatchRoundTag(match)
                 memo.forEach { line ->
                     Text(
                         "· $line",

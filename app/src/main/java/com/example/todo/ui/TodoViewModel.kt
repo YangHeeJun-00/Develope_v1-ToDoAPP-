@@ -56,7 +56,10 @@ private val addedOrder = compareBy<Todo>({ it.position }, { it.id })
 const val TRIP_CATEGORY = "여행"
 
 /** 축구 경기 할 일이 들어가는 카테고리 이름 */
-const val FOOTBALL_CATEGORY = "축구"
+const val FOOTBALL_CATEGORY = "⚽ 해외축구"
+
+/** T.0.0.1에서 쓰던 이름: 있으면 새 이름으로 바꿔요 */
+private const val OLD_FOOTBALL_CATEGORY = "축구"
 
 /**
  * ViewModel: 화면(Composable)과 데이터(Room·설정) 사이의 중간 관리자.
@@ -298,6 +301,13 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
 
     init {
         refreshScores()
+        // T.0.0.2: 예전 '축구' 카테고리 이름을 '⚽ 해외축구'로 (경기가 들어 있는 카테고리만)
+        viewModelScope.launch {
+            val withMatch = matchDao.getMatches().first().map { it.todoId }.toSet()
+            if (withMatch.isEmpty()) return@launch
+            val old = dao.getCategories().first().firstOrNull { it.name == OLD_FOOTBALL_CATEGORY } ?: return@launch
+            if (dao.getCategories().first().none { it.name == FOOTBALL_CATEGORY }) dao.updateCategory(old.id, FOOTBALL_CATEGORY, old.colorIndex)
+        }
     }
 
     /**
@@ -323,7 +333,14 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
     /** 경기를 할 일로 추가: '축구' 카테고리(없으면 만들어요), 킥오프 알람, 2시간 일정 */
     fun addMatch(f: Fixture) {
         viewModelScope.launch {
-            var cat = dao.getCategories().first().firstOrNull { it.name == FOOTBALL_CATEGORY }
+            val cats = dao.getCategories().first()
+            var cat = cats.firstOrNull { it.name == FOOTBALL_CATEGORY }
+            if (cat == null) {
+                cats.firstOrNull { it.name == OLD_FOOTBALL_CATEGORY }?.let { old ->
+                    dao.updateCategory(old.id, FOOTBALL_CATEGORY, old.colorIndex)
+                    cat = old.copy(name = FOOTBALL_CATEGORY)
+                }
+            }
             if (cat == null) {
                 dao.insertCategory(Category(name = FOOTBALL_CATEGORY, colorIndex = 3))
                 cat = dao.getCategories().first().firstOrNull { it.name == FOOTBALL_CATEGORY }

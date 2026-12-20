@@ -67,6 +67,23 @@ private fun Fixture.whenText(): String {
     return "%02d.%02d (%s) %02d:%02d".format(t.monthValue, t.dayOfMonth, KO_DOW[t.dayOfWeek.value - 1], t.hour, t.minute)
 }
 
+/** 할 일 카드 제목 아래: "EPL 17R" 라운드 칩 */
+@Composable
+fun MatchRoundTag(match: Match?) {
+    val m = match ?: return
+    Text(
+        "⚽ EPL" + (m.round?.let { " ${it}R" } ?: ""),
+        fontSize = 12.sp,
+        fontWeight = FontWeight.Bold,
+        color = A.Sub,
+        modifier = Modifier
+            .padding(top = 4.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(A.CatBg)
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+    )
+}
+
 /** 할 일 카드에 붙는 스코어 배지 ("2–1"). 승무패 색은 쓰지 않아요 */
 @Composable
 fun ScoreBadge(match: Match?) {
@@ -239,7 +256,7 @@ fun MatchAddSheet(vm: TodoViewModel, onDismiss: () -> Unit) {
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    Text("추가하면 킥오프 알림과 2시간 일정이 같이 들어가요. 시간은 이 폰의 시간대예요. '시간 미정' 경기는 리그가 시각을 정하기 전이라 나중에 바뀔 수 있어요.", fontSize = 12.sp, color = A.Sub)
+                    Text("추가하면 킥오프 알림과 2시간 일정이 같이 들어가고 '⚽ 해외축구' 카테고리에 모여요. 시간은 이 폰의 시간대예요. '시간 미정' 경기는 리그가 시각을 정하기 전이라 나중에 바뀔 수 있어요.", fontSize = 12.sp, color = A.Sub)
                 }
             }
         }
