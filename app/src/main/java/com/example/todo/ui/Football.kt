@@ -218,7 +218,10 @@ fun MatchAddSheet(vm: TodoViewModel, onDismiss: () -> Unit) {
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 8.dp),
                             ) {
                                 Column(Modifier.weight(1f)) {
-                                    Text(f.whenText(), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = A.Text)
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(f.whenText(), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = A.Text)
+                                        if (f.timeTbd) Text("  시간 미정", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = A.Sub)
+                                    }
                                     Text(
                                         (f.round?.let { "${it}R · " } ?: "") + "${f.home} vs ${f.away}",
                                         fontSize = 13.sp,
@@ -236,7 +239,7 @@ fun MatchAddSheet(vm: TodoViewModel, onDismiss: () -> Unit) {
                         }
                     }
                     Spacer(Modifier.height(10.dp))
-                    Text("추가하면 킥오프 알림과 2시간 일정이 같이 들어가요. 시간은 이 폰의 시간대예요.", fontSize = 12.sp, color = A.Sub)
+                    Text("추가하면 킥오프 알림과 2시간 일정이 같이 들어가요. 시간은 이 폰의 시간대예요. '시간 미정' 경기는 리그가 시각을 정하기 전이라 나중에 바뀔 수 있어요.", fontSize = 12.sp, color = A.Sub)
                 }
             }
         }

@@ -104,6 +104,8 @@ data class Fixture(
 ) {
     val time: ZonedDateTime get() = Instant.ofEpochMilli(kickoff).atZone(ZoneId.systemDefault())
     val finished: Boolean get() = status == "FINISHED"
+    /** 킥오프 시각이 아직 확정되지 않은 경기 (SCHEDULED: 날짜만 잡힘, TIMED: 시각 확정) */
+    val timeTbd: Boolean get() = status == "SCHEDULED" || status == "POSTPONED"
 }
 
 /** EPL 팀 (API id, 한글 이름, 이모지). 목록에 없는 팀은 API의 짧은 영어 이름을 그대로 써요. */
@@ -140,7 +142,23 @@ object EplNames {
         EplTeam(76, "울버햄튼", "🐺"),
     ).associateBy { it.id }
 
-    fun name(id: Long, fallback: String): String = table[id]?.name ?: fallback
+    /** 2부에서 올라온 팀처럼 id 표에 없는 팀: API 영어 이름으로 찾아요 */
+    private val byEnglish = mapOf(
+        "Arsenal" to "아스널", "Aston Villa" to "아스톤 빌라", "Bournemouth" to "본머스", "Brentford" to "브렌트퍼드",
+        "Brighton Hove" to "브라이턴", "Brighton" to "브라이턴", "Burnley" to "번리", "Chelsea" to "첼시",
+        "Crystal Palace" to "크리스털 팰리스", "Everton" to "에버턴", "Fulham" to "풀럼", "Leeds United" to "리즈",
+        "Leicester City" to "레스터", "Liverpool" to "리버풀", "Man City" to "맨시티", "Man United" to "맨유",
+        "Newcastle" to "뉴캐슬", "Nottingham" to "노팅엄", "Southampton" to "사우샘프턴", "Sunderland" to "선덜랜드",
+        "Tottenham" to "토트넘", "Ipswich Town" to "입스위치", "West Ham" to "웨스트햄", "Wolverhampton" to "울버햄튼",
+        "Hull City" to "헐 시티", "Coventry City" to "코번트리", "Middlesbrough" to "미들즈브러",
+        "Sheffield Utd" to "셰필드 유나이티드", "Sheffield United" to "셰필드 유나이티드", "Norwich" to "노리치",
+        "Norwich City" to "노리치", "West Brom" to "웨스트브롬", "Watford" to "왓퍼드", "Luton Town" to "루턴",
+        "Stoke City" to "스토크", "Millwall" to "밀월", "Derby County" to "더비", "Bristol City" to "브리스톨 시티",
+        "Swansea" to "스완지", "Swansea City" to "스완지", "Blackburn" to "블랙번", "Preston" to "프레스턴",
+        "QPR" to "QPR", "Portsmouth" to "포츠머스", "Wrexham" to "렉섬", "Charlton" to "찰턴", "Oxford United" to "옥스퍼드",
+    )
+
+    fun name(id: Long, fallback: String): String = table[id]?.name ?: byEnglish[fallback.trim()] ?: fallback
     fun emoji(id: Long?): String = id?.let { table[it]?.emoji } ?: "⚽"
 }
 
@@ -243,10 +261,17 @@ object FootballApi {
         }.sortedBy { it.second }
     }
 
-    /** 응원팀의 다가오는 EPL 경기 (가까운 순, 최대 10경기) */
+    /**
+     * 응원팀의 다가오는 EPL 경기 (가까운 순, 최대 12경기).
+     * 0.5.20: API의 limit은 가까운 경기부터 자르지 않아서(시즌 끝 쪽 경기만 왔어요) 남은 경기를 다 받아 앱에서 잘라요.
+     */
     suspend fun upcoming(key: String, teamId: Long): List<Fixture> = withContext(Dispatchers.IO) {
-        val arr = get("/teams/$teamId/matches?competitions=PL&status=SCHEDULED,TIMED&limit=10", key).getJSONArray("matches")
-        (0 until arr.length()).map { parse(arr.getJSONObject(it)) }.sortedBy { it.kickoff }
+        val arr = get("/teams/$teamId/matches?competitions=PL&status=SCHEDULED,TIMED,POSTPONED", key).getJSONArray("matches")
+        val now = System.currentTimeMillis()
+        (0 until arr.length()).map { parse(arr.getJSONObject(it)) }
+            .filter { it.kickoff > now - 2 * 60 * 60 * 1000L }
+            .sortedBy { it.kickoff }
+            .take(12)
     }
 
     /** 경기 id들의 지금 상태 (스코어 채우기) */

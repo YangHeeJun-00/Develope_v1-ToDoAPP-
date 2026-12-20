@@ -58,6 +58,13 @@ data class ReleaseNote(val version: String, val title: String, val note: String)
 /** 업데이트 내역 (새 버전을 낼 때 맨 위에 추가) */
 val ReleaseNotes = listOf(
     ReleaseNote(
+        "0.5.20",
+        "EPL 다가오는 경기 고침",
+        "EPL 경기 추가에서 시즌 끝 쪽 경기만 보이던 문제를 고쳤어요. 이제 바로 다음 경기부터 가까운 순으로 12경기가 보여요.\n" +
+            "킥오프 시각이 아직 정해지지 않은 경기에는 '시간 미정'이 붙어요.\n" +
+            "2부에서 올라온 팀(헐 시티, 코번트리 등)도 한글 이름으로 보여요."
+    ),
+    ReleaseNote(
         "0.5.19",
         "EPL 경기 기록",
         "홈 ☰ > EPL 경기 추가에서 응원팀의 다가오는 EPL 경기를 눌러 할 일로 넣어요. 킥오프 알림과 2시간 일정이 같이 들어가고 '축구' 카테고리에 모여요.\n" +
