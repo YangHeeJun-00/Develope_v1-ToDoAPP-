@@ -44,6 +44,8 @@ import com.example.todo.ui.INTRO_HINT
 import com.example.todo.ui.NAME_HINT
 import com.example.todo.ui.ProfileSheet
 import com.example.todo.ui.StatsPreview
+import com.example.todo.ui.FootballPreview
+import com.example.todo.ui.FootballScreen
 import com.example.todo.ui.StatsScreen
 import com.example.todo.ui.TodoViewModel
 import com.example.todo.ui.theme.A
@@ -83,12 +85,14 @@ fun MeA(vm: TodoViewModel, modifier: Modifier = Modifier, onOpenDay: (LocalDate)
             StatsScreen(vm, Modifier.weight(1f).consumeWindowInsets(WindowInsets.statusBars), onOpenDay)
         }
         "settings" -> SettingsA(vm, modifier, onBack = { sub = null })
+        "football" -> FootballScreen(vm, onBack = { sub = null }, modifier = modifier)
         "login" -> LoginA(modifier, onBack = { sub = null })
         else -> MeMain(
             vm,
             modifier,
             onSettings = { sub = "settings" },
             onStats = { sub = "stats" },
+            onFootball = { sub = "football" },
             onProfile = { profileOpen = true },
             onLogin = { sub = "login" },
         )
@@ -102,6 +106,7 @@ private fun MeMain(
     modifier: Modifier,
     onSettings: () -> Unit,
     onStats: () -> Unit,
+    onFootball: () -> Unit,
     onProfile: () -> Unit,
     onLogin: () -> Unit,
 ) {
@@ -197,6 +202,10 @@ private fun MeMain(
         // 통계: 이번 주 달성률과 날마다 막대 (누르면 통계 화면)
         Spacer(Modifier.height(16.dp))
         Card { StatsPreview(vm, onStats) }
+
+        // 축구 기록: 응원팀 이번 시즌 요약 (누르면 축구 기록 화면)
+        Spacer(Modifier.height(16.dp))
+        Card { FootballPreview(vm, onFootball) }
     }
 }
 

@@ -1,0 +1,707 @@
+package com.example.todo.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.todo.data.EplNames
+import com.example.todo.data.Fixture
+import com.example.todo.data.FootballApi
+import com.example.todo.data.Match
+import com.example.todo.data.Todo
+import com.example.todo.ui.theme.A
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+// ───────────────────────── 축구 기록 (0.5.19) ─────────────────────────
+
+private val KO_DOW = listOf("월", "화", "수", "목", "금", "토", "일")
+
+/** "12.27 (일) 00:00" */
+private fun Fixture.whenText(): String {
+    val t = time
+    return "%02d.%02d (%s) %02d:%02d".format(t.monthValue, t.dayOfMonth, KO_DOW[t.dayOfWeek.value - 1], t.hour, t.minute)
+}
+
+/** 할 일 카드에 붙는 스코어 배지 ("2–1"). 승무패 색은 쓰지 않아요 */
+@Composable
+fun ScoreBadge(match: Match?) {
+    val text = match?.scoreText ?: return
+    Text(
+        text,
+        fontSize = 12.sp,
+        fontWeight = FontWeight.ExtraBold,
+        color = A.Text,
+        modifier = Modifier
+            .padding(start = 6.dp)
+            .clip(RoundedCornerShape(7.dp))
+            .background(A.CatBg)
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+    )
+}
+
+@Composable
+private fun SheetTitle(title: String, sub: String? = null) {
+    Text(title, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = A.Text)
+    if (sub != null) {
+        Spacer(Modifier.height(2.dp))
+        Text(sub, fontSize = 13.sp, color = A.Sub)
+    }
+}
+
+@Composable
+private fun Label(text: String) {
+    Spacer(Modifier.height(16.dp))
+    Text(text, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = A.Sub)
+    Spacer(Modifier.height(8.dp))
+}
+
+private val fieldModifier
+    @Composable get() = Modifier
+        .fillMaxWidth()
+        .clip(RoundedCornerShape(14.dp))
+        .background(A.Bg)
+        .padding(horizontal = 16.dp, vertical = 13.dp)
+
+@Composable
+private fun MainButton(text: String, enabled: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(14.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = A.Primary,
+            disabledContainerColor = A.Primary.copy(alpha = 0.35f),
+            disabledContentColor = Color.White,
+        ),
+        modifier = modifier.fillMaxWidth().height(52.dp),
+    ) { Text(text, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+}
+
+@Composable
+private fun SmallButton(text: String, filled: Boolean = true, onClick: () -> Unit) {
+    Text(
+        text,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.ExtraBold,
+        color = if (filled) Color.White else A.Primary,
+        modifier = Modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (filled) A.Primary else A.LightBlue)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    )
+}
+
+// ───────────────────────── 경기 추가 ─────────────────────────
+
+/** 응원팀의 다가오는 EPL 경기를 불러와 눌러서 할 일로 추가해요 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MatchAddSheet(vm: TodoViewModel, onDismiss: () -> Unit) {
+    val key by vm.football.apiKey.collectAsStateWithLifecycle()
+    val teamId by vm.football.teamId.collectAsStateWithLifecycle()
+    val teamName by vm.football.teamName.collectAsStateWithLifecycle()
+    val matches by vm.matches.collectAsStateWithLifecycle()
+    var settingsOpen by remember { mutableStateOf(false) }
+    var list by remember { mutableStateOf<List<Fixture>?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var reload by remember { mutableIntStateOf(0) }
+    val added = matches.mapNotNull { it.apiId }.toSet()
+
+    LaunchedEffect(key, teamId, reload) {
+        val t = teamId
+        list = null
+        error = null
+        if (key.isBlank() || t == null) return@LaunchedEffect
+        runCatching { FootballApi.upcoming(key, t) }
+            .onSuccess { list = it }
+            .onFailure { error = it.message ?: "불러오지 못했어요" }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = A.Card,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    ) {
+        Column(
+            Modifier
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    SheetTitle(
+                        "EPL 경기 추가",
+                        if (teamId != null) "${EplNames.emoji(teamId)} $teamName · 다가오는 경기" else "응원팀을 먼저 골라 주세요",
+                    )
+                }
+                SmallButton("설정", filled = false) { settingsOpen = true }
+            }
+            Spacer(Modifier.height(14.dp))
+            when {
+                key.isBlank() || teamId == null -> {
+                    Text(
+                        "football-data.org에서 받은 무료 API 키와 응원팀을 설정하면 다가오는 경기가 여기에 떠요.",
+                        fontSize = 14.sp,
+                        color = A.Sub,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    MainButton("API 키와 응원팀 설정") { settingsOpen = true }
+                }
+                error != null -> {
+                    Text(error ?: "", fontSize = 14.sp, color = A.Sub)
+                    Spacer(Modifier.height(12.dp))
+                    SmallButton("다시 불러오기") { reload++ }
+                }
+                list == null -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = A.Primary, strokeWidth = 3.dp, modifier = Modifier.size(28.dp))
+                }
+                list.orEmpty().isEmpty() -> Text("남은 EPL 경기가 없어요.", fontSize = 14.sp, color = A.Sub)
+                else -> {
+                    Column(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(A.LightBlue)
+                            .padding(horizontal = 14.dp),
+                    ) {
+                        list.orEmpty().forEachIndexed { i, f ->
+                            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(A.Card.copy(alpha = 0.7f)))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).padding(vertical = 8.dp),
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(f.whenText(), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = A.Text)
+                                    Text(
+                                        (f.round?.let { "${it}R · " } ?: "") + "${f.home} vs ${f.away}",
+                                        fontSize = 13.sp,
+                                        color = A.Sub,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                if (f.apiId in added) {
+                                    Text("✓ 추가됨", fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = A.Primary)
+                                } else {
+                                    SmallButton("추가") { vm.addMatch(f) }
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Text("추가하면 킥오프 알림과 2시간 일정이 같이 들어가요. 시간은 이 폰의 시간대예요.", fontSize = 12.sp, color = A.Sub)
+                }
+            }
+        }
+    }
+    if (settingsOpen) FootballSettingsSheet(vm) { settingsOpen = false }
+}
+
+// ───────────────────────── 설정 (API 키, 응원팀) ─────────────────────────
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FootballSettingsSheet(vm: TodoViewModel, onDismiss: () -> Unit) {
+    val savedKey by vm.football.apiKey.collectAsStateWithLifecycle()
+    val teamId by vm.football.teamId.collectAsStateWithLifecycle()
+    var key by rememberSaveable { mutableStateOf(savedKey) }
+    var teams by remember { mutableStateOf<List<Pair<Long, String>>?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val load = {
+        vm.football.setApiKey(key)
+        loading = true
+        error = null
+        scope.launch {
+            runCatching { FootballApi.teams(key.trim()) }
+                .onSuccess { teams = it }
+                .onFailure { error = it.message ?: "불러오지 못했어요" }
+            loading = false
+        }
+        Unit
+    }
+    LaunchedEffect(Unit) { if (savedKey.isNotBlank()) load() }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = A.Card,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    ) {
+        Column(
+            Modifier
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            SheetTitle("축구 설정", "EPL 경기 일정과 스코어를 football-data.org에서 불러와요")
+            Label("API 키")
+            HintField(
+                value = key,
+                onValueChange = { key = it },
+                hint = "football-data.org에서 받은 무료 키",
+                textColor = A.Text,
+                hintColor = A.Sub,
+                cursorColor = A.Primary,
+                fontSize = 14,
+                onDone = { load() },
+                modifier = fieldModifier,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text("키는 이 폰에만 저장되고 백업·계정에는 올라가지 않아요.", fontSize = 12.sp, color = A.Sub)
+            Spacer(Modifier.height(12.dp))
+            MainButton(if (loading) "불러오는 중…" else "저장하고 팀 불러오기", enabled = key.isNotBlank() && !loading) { load() }
+            error?.let {
+                Spacer(Modifier.height(10.dp))
+                Text(it, fontSize = 13.sp, color = A.Sub)
+            }
+            val list = teams
+            if (list != null) {
+                Label("응원팀")
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Bg)) {
+                    list.forEachIndexed { i, (id, name) ->
+                        if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 14.dp).height(1.dp).background(A.Divider))
+                        val on = id == teamId
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 48.dp)
+                                .clickable { vm.football.setTeam(id, name) }
+                                .padding(horizontal = 14.dp),
+                        ) {
+                            Text(EplNames.emoji(id), fontSize = 16.sp)
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                name,
+                                fontSize = 15.sp,
+                                fontWeight = if (on) FontWeight.ExtraBold else FontWeight.Medium,
+                                color = if (on) A.Primary else A.Text,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (on) Text("✓", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = A.Primary)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ───────────────────────── 결과 기록 ─────────────────────────
+
+@Composable
+private fun ScoreStepper(team: String, emoji: String, value: Int?, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = modifier) {
+        Text(emoji, fontSize = 26.sp)
+        Text(team, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = A.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            StepButton("−", "$team 1점 빼기") { onChange(((value ?: 0) - 1).coerceAtLeast(0)) }
+            Text(
+                value?.toString() ?: "–",
+                fontSize = 32.sp,
+                fontWeight = FontWeight.Black,
+                color = A.Text,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.width(48.dp),
+            )
+            StepButton("+", "$team 1점 더하기") { onChange((value ?: 0) + 1) }
+        }
+    }
+}
+
+@Composable
+private fun StepButton(text: String, spoken: String, onClick: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(36.dp)
+            .clip(RoundedCornerShape(11.dp))
+            .background(A.LightBlue)
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = spoken },
+    ) { Text(text, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold, color = A.Primary) }
+}
+
+/**
+ * 경기 결과: 스코어(자동으로 채워졌으면 그대로), 득점자(줄마다 한 명), 한줄평.
+ * 홈에서 경기 할 일을 체크하거나, 축구 기록에서 경기를 누르면 열려요. 저장하면 할 일도 끝낸 것으로 바뀌어요.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MatchResultSheet(vm: TodoViewModel, match: Match, todo: Todo?, onDismiss: () -> Unit) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    var home by rememberSaveable(match.id) { mutableStateOf(match.homeScore) }
+    var away by rememberSaveable(match.id) { mutableStateOf(match.awayScore) }
+    var scorers by rememberSaveable(match.id) { mutableStateOf(match.scorers) }
+    var review by rememberSaveable(match.id) { mutableStateOf(match.review) }
+    val close = { scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() } }
+    val t = java.time.Instant.ofEpochMilli(match.kickoff).atZone(java.time.ZoneId.systemDefault())
+    val sub = (match.round?.let { "EPL ${it}R · " } ?: "") + "%d월 %d일 %02d:%02d".format(t.monthValue, t.dayOfMonth, t.hour, t.minute)
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = A.Card,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    ) {
+        Column(
+            Modifier
+                .padding(start = 20.dp, end = 20.dp, bottom = 24.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) { SheetTitle("경기 결과", sub) }
+                if (match.hasScore && match.apiId != null) {
+                    Text(
+                        "스코어 자동 입력됨",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = A.Primary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(A.LightBlue)
+                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ScoreStepper(match.home, EplNames.emoji(match.homeId), home, { home = it; if (away == null) away = 0 }, Modifier.weight(1f))
+                Text(":", fontSize = 24.sp, fontWeight = FontWeight.Black, color = A.Sub, modifier = Modifier.padding(top = 40.dp))
+                ScoreStepper(match.away, EplNames.emoji(match.awayId), away, { away = it; if (home == null) home = 0 }, Modifier.weight(1f))
+            }
+            if (!match.hasScore && match.apiId != null) {
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "경기가 끝나고 조금 지나면 스코어가 자동으로 채워져요. 지금 직접 넣어도 돼요.",
+                    fontSize = 12.sp,
+                    color = A.Sub,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Label("득점자")
+            HintField(
+                value = scorers,
+                onValueChange = { scorers = it },
+                hint = "한 줄에 한 명씩 (예: 손흥민 23')",
+                textColor = A.Text,
+                hintColor = A.Sub,
+                cursorColor = A.Primary,
+                lines = 4,
+                fontSize = 15,
+                modifier = fieldModifier,
+            )
+            Label("한줄평")
+            HintField(
+                value = review,
+                onValueChange = { review = it },
+                hint = "이 경기 어땠나요?",
+                textColor = A.Text,
+                hintColor = A.Sub,
+                cursorColor = A.Primary,
+                lines = 2,
+                fontSize = 15,
+                modifier = fieldModifier,
+            )
+            Spacer(Modifier.height(20.dp))
+            MainButton("결과 저장") {
+                vm.saveMatchResult(match, home, away, scorers, review, todo, done = true)
+                close()
+            }
+        }
+    }
+}
+
+// ───────────────────────── 시즌 계산 ─────────────────────────
+
+/** 응원팀 한 시즌 요약 */
+class SeasonSummary(val season: Int, val games: List<Match>, val played: Int, val goalsFor: Int, val goalsAgainst: Int, val topScorer: Pair<String, Int>?)
+
+/** 득점자 줄에서 이름만: "손흥민 23'" → "손흥민", "케인 45+2' (PK)" → "케인" */
+internal fun scorerName(line: String): String =
+    line.replace(Regex("""\(.*?\)"""), "")
+        .replace(Regex("""\d+(\+\d+)?\s*['’분]?"""), "")
+        .replace(",", " ")
+        .trim()
+        .ifEmpty { line.trim() }
+
+internal fun seasonSummary(matches: List<Match>, teamId: Long?, season: Int): SeasonSummary {
+    val games = matches.filter { it.season == season && (teamId == null || it.homeId == teamId || it.awayId == teamId) }
+    var gf = 0
+    var ga = 0
+    if (teamId != null) games.forEach { m -> m.goalsFor(teamId)?.let { (f, a) -> gf += f; ga += a } }
+    // 득점자: 응원팀 경기에서 적은 이름을 모두 세요 (상대 팀 득점자도 적었다면 같이 세져요)
+    val top = games.flatMap { it.scorerList() }.map(::scorerName).filter { it.isNotBlank() }
+        .groupingBy { it }.eachCount().maxByOrNull { it.value }?.toPair()
+    return SeasonSummary(season, games, games.count { it.hasScore }, gf, ga, top)
+}
+
+internal fun currentSeason(today: LocalDate = LocalDate.now()): Int = if (today.monthValue >= 8) today.year else today.year - 1
+
+private fun seasonLabel(s: Int) = "%02d/%02d 시즌".format(s % 100, (s + 1) % 100)
+
+// ───────────────────────── 내 정보: 축구 기록 카드 ─────────────────────────
+
+/** 내 정보의 "축구 기록" 카드: 이번 시즌 득점·실점, 기록한 경기 수. 누르면 축구 기록 화면 */
+@Composable
+fun FootballPreview(vm: TodoViewModel, onOpen: () -> Unit) {
+    val matches by vm.matches.collectAsStateWithLifecycle()
+    val teamId by vm.football.teamId.collectAsStateWithLifecycle()
+    val teamName by vm.football.teamName.collectAsStateWithLifecycle()
+    val sum = seasonSummary(matches, teamId, currentSeason())
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen)
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("⚽ 축구 기록", fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, color = A.Text, modifier = Modifier.weight(1f))
+            Text("›", fontSize = 20.sp, color = A.Sub)
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            if (teamId == null) "응원팀을 정하고 EPL 경기를 기록해 보세요" else "${EplNames.emoji(teamId)} $teamName · ${seasonLabel(sum.season)}",
+            fontSize = 13.sp,
+            color = A.Sub,
+        )
+        if (teamId != null) {
+            Spacer(Modifier.height(12.dp))
+            Row {
+                MiniStat("기록한 경기", "${sum.played}", Modifier.weight(1f))
+                MiniStat("득점 · 실점", "${sum.goalsFor} · ${sum.goalsAgainst}", Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniStat(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(value, fontSize = 20.sp, fontWeight = FontWeight.Black, color = A.Text)
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = A.Sub)
+    }
+}
+
+// ───────────────────────── 축구 기록 화면 ─────────────────────────
+
+/** 내 정보 > 축구 기록: 응원팀 시즌 요약(득점·실점, 기록한 경기, 최다 득점) + 경기 목록 */
+@Composable
+fun FootballScreen(vm: TodoViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val matches by vm.matches.collectAsStateWithLifecycle()
+    val teamId by vm.football.teamId.collectAsStateWithLifecycle()
+    val teamName by vm.football.teamName.collectAsStateWithLifecycle()
+    val todosFlow = remember { vm.todosIn(LocalDate.now().minusYears(2), LocalDate.now().plusYears(1)) }
+    val todos by todosFlow.collectAsStateWithLifecycle(emptyList())
+    var season by rememberSaveable { mutableIntStateOf(currentSeason()) }
+    var settingsOpen by remember { mutableStateOf(false) }
+    var addOpen by remember { mutableStateOf(false) }
+    var openId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var note by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { vm.refreshScores { note = it } }
+    val sum = seasonSummary(matches, teamId, season)
+    val seasons = (matches.map { it.season } + currentSeason()).distinct().sortedDescending()
+
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(A.Bg)
+            .statusBarsPadding(),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 8.dp, top = 8.dp)) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onBack),
+            ) { Text("‹", fontSize = 28.sp, color = A.Text) }
+            Text("내 정보", fontSize = 15.sp, color = A.Sub, modifier = Modifier.weight(1f))
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(44.dp).clip(CircleShape).clickable { settingsOpen = true },
+            ) { Icon(AppIcons.Settings, contentDescription = "축구 설정", tint = A.Text, modifier = Modifier.size(24.dp)) }
+        }
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+        ) {
+            Text("축구 기록", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = A.Text)
+            Spacer(Modifier.height(12.dp))
+            // 시즌 칩
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                seasons.take(4).forEach { s ->
+                    val on = s == season
+                    Text(
+                        seasonLabel(s),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (on) Color.White else A.Sub,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (on) A.Primary else A.Card)
+                            .clickable { season = s }
+                            .padding(horizontal = 12.dp, vertical = 7.dp),
+                    )
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            Card {
+                Column(Modifier.padding(16.dp)) {
+                    Text(
+                        if (teamId == null) "응원팀을 정하면 득점·실점을 세어 줘요" else "${EplNames.emoji(teamId)} $teamName",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (teamId == null) A.Sub else A.Text,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    Row {
+                        MiniStat("기록한 경기", "${sum.played}", Modifier.weight(1f))
+                        MiniStat("득점", "${sum.goalsFor}", Modifier.weight(1f))
+                        MiniStat("실점", "${sum.goalsAgainst}", Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(A.Divider))
+                    Row(Modifier.padding(top = 10.dp)) {
+                        Text("최다 득점", fontSize = 14.sp, color = A.Sub, modifier = Modifier.weight(1f))
+                        Text(
+                            sum.topScorer?.let { "${it.first} ${it.second}골" } ?: "–",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = A.Text,
+                        )
+                    }
+                }
+            }
+            note?.let {
+                Spacer(Modifier.height(8.dp))
+                Text("스코어를 불러오지 못했어요: $it", fontSize = 12.sp, color = A.Sub)
+            }
+            Spacer(Modifier.height(16.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("경기 기록", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = A.Text, modifier = Modifier.weight(1f))
+                SmallButton("+ EPL 경기 추가") { addOpen = true }
+            }
+            Spacer(Modifier.height(8.dp))
+            Card {
+                if (sum.games.isEmpty()) {
+                    Text(
+                        "아직 기록한 경기가 없어요. 홈 ☰ 메뉴나 위의 + 버튼으로 경기를 추가해 보세요.",
+                        fontSize = 14.sp,
+                        color = A.Sub,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
+                sum.games.forEachIndexed { i, m ->
+                    if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(A.Divider))
+                    MatchRow(m, teamId) { openId = m.id }
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+
+    if (settingsOpen) FootballSettingsSheet(vm) { settingsOpen = false }
+    if (addOpen) MatchAddSheet(vm) { addOpen = false }
+    matches.firstOrNull { it.id == openId }?.let { m ->
+        MatchResultSheet(vm, m, todos.firstOrNull { it.id == m.todoId }) { openId = null }
+    }
+}
+
+@Composable
+private fun MatchRow(m: Match, teamId: Long?, onClick: () -> Unit) {
+    val d = m.date
+    // 응원팀 기준으로 "vs 상대"(홈) / "@ 상대"(원정), 응원팀 경기가 아니면 "홈 vs 원정"
+    val title = when (teamId) {
+        null -> "${m.home} vs ${m.away}"
+        m.homeId -> "vs ${m.away}"
+        m.awayId -> "@ ${m.home}"
+        else -> "${m.home} vs ${m.away}"
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Text("%02d.%02d".format(d.monthValue, d.dayOfMonth), fontSize = 12.sp, color = A.Sub, modifier = Modifier.width(44.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = A.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (m.review.isNotBlank()) {
+                Text(m.review, fontSize = 12.sp, color = A.Sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Text(
+            m.scoreText ?: "예정",
+            fontSize = 13.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = if (m.hasScore) A.Text else A.Sub,
+            modifier = Modifier
+                .clip(RoundedCornerShape(7.dp))
+                .background(A.CatBg)
+                .padding(horizontal = 8.dp, vertical = 3.dp),
+        )
+    }
+}
+
+@Composable
+private fun Card(content: @Composable () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(A.Card),
+    ) { content() }
+}

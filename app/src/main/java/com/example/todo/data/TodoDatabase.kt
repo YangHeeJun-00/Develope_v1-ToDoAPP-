@@ -10,15 +10,16 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [
         Todo::class, Category::class, Subtask::class, Trip::class, Diary::class, RegionMark::class,
-        Routine::class, RoutineLog::class,
+        Routine::class, RoutineLog::class, Match::class,
     ],
-    version = 10,
+    version = 11,
     exportSchema = false,
 )
 abstract class TodoDatabase : RoomDatabase() {
     abstract fun todoDao(): TodoDao
     abstract fun recordDao(): RecordDao
     abstract fun routineDao(): RoutineDao
+    abstract fun matchDao(): MatchDao
 
     companion object {
         @Volatile private var instance: TodoDatabase? = null
@@ -155,6 +156,20 @@ abstract class TodoDatabase : RoomDatabase() {
             }
         }
 
+        /** 0.5.18 → 0.5.19: 축구 경기 표 (할 일과 todoId로 짝) */
+        private val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS matches (" +
+                        "id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, todoId INTEGER NOT NULL, apiId INTEGER, " +
+                        "homeId INTEGER, awayId INTEGER, home TEXT NOT NULL, away TEXT NOT NULL, round INTEGER, " +
+                        "kickoff INTEGER NOT NULL, homeScore INTEGER, awayScore INTEGER, " +
+                        "scorers TEXT NOT NULL, review TEXT NOT NULL)",
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_matches_todoId ON matches (todoId)")
+            }
+        }
+
         /** 처음 설치할 때도 기본 카테고리를 넣어 둡니다. */
         private val seedOnCreate = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
@@ -175,7 +190,7 @@ abstract class TodoDatabase : RoomDatabase() {
                     context.applicationContext,
                     TodoDatabase::class.java,
                     "todo.db",
-                ).addMigrations(MIGRATION_1_3, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)
+                ).addMigrations(MIGRATION_1_3, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
                     .addCallback(seedOnCreate)
                     .build().also { instance = it }
             }

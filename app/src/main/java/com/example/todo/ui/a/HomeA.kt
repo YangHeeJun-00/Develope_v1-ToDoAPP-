@@ -109,6 +109,10 @@ import com.example.todo.ui.ProfileSheet
 import com.example.todo.ui.SubsBadge
 import com.example.todo.ui.SubtaskList
 import com.example.todo.ui.TodoOptionsSheet
+import com.example.todo.ui.MatchAddSheet
+import com.example.todo.ui.MatchResultSheet
+import com.example.todo.ui.ScoreBadge
+import com.example.todo.data.Match
 import com.example.todo.ui.TodoViewModel
 import com.example.todo.ui.UNCATEGORIZED
 import com.example.todo.ui.buildGroups
@@ -149,6 +153,10 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
     val showOtherDays by vm.settings.showOtherMonthDays.collectAsStateWithLifecycle()
     val monthProgress by vm.monthProgress.collectAsStateWithLifecycle()
     val collapsed by vm.settings.collapsedGroups.collectAsStateWithLifecycle()
+    val matchByTodo by vm.matchByTodo.collectAsStateWithLifecycle()
+    // 축구: 경기 추가 시트, 결과 기록 시트(할 일 id)
+    var matchAddOpen by rememberSaveable { mutableStateOf(false) }
+    var resultTodoId by rememberSaveable { mutableStateOf<Long?>(null) }
     // 그 자리에서 할 일 추가: 입력칸을 연 묶음의 키 ("h-3", 분류 없음 "h-none"), null이면 닫힘
     var addingKey by rememberSaveable { mutableStateOf<String?>(null) }
     // 그 자리에서 고치기: 고치는 할 일 id와 적는 제목
@@ -403,7 +411,11 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                     lifted = lifted,
                     subs = subtasks[todo.id].orEmpty(),
                     color = fg,
-                    onToggle = { vm.toggleDone(todo) },
+                    match = matchByTodo[todo.id],
+                    // 경기 할 일을 끝낼 때는 결과 기록 시트를 열어요 (저장하면 끝낸 것으로)
+                    onToggle = {
+                        if (!todo.isDone && matchByTodo[todo.id] != null) resultTodoId = todo.id else vm.toggleDone(todo)
+                    },
                     onOpen = {
                         optionsPage = null
                         optionsId = todo.id
@@ -547,7 +559,7 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                             .verticalScroll(rememberScrollState())
                             .padding(bottom = 20.dp),
                     ) {
-                        HeaderA(today, selectedDate, dayTodos, monthProgress, name, intro, onProfile = { profileOpen = true }, onRoutineAdd = { routineAddOpen = true }, onRoutineList = { routineListOpen = true })
+                        HeaderA(today, selectedDate, dayTodos, monthProgress, name, intro, onProfile = { profileOpen = true }, onRoutineAdd = { routineAddOpen = true }, onRoutineList = { routineListOpen = true }, onFootball = { matchAddOpen = true })
                         calendarCard()
                     }
                     VerticalDivider(color = A.Divider)
@@ -578,7 +590,7 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                         contentPadding = PaddingValues(bottom = 188.dp),
                     ) {
                         item(key = "header") {
-                            HeaderA(today, selectedDate, dayTodos, monthProgress, name, intro, onProfile = { profileOpen = true }, onRoutineAdd = { routineAddOpen = true }, onRoutineList = { routineListOpen = true })
+                            HeaderA(today, selectedDate, dayTodos, monthProgress, name, intro, onProfile = { profileOpen = true }, onRoutineAdd = { routineAddOpen = true }, onRoutineList = { routineListOpen = true }, onFootball = { matchAddOpen = true })
                         }
                         item(key = "calendar") { calendarCard() }
                         todoItems()
@@ -622,6 +634,12 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
     }
 
     if (profileOpen) ProfileSheet(vm, LookA) { profileOpen = false }
+    if (matchAddOpen) MatchAddSheet(vm) { matchAddOpen = false }
+    val resultTodo = dayTodos.firstOrNull { it.id == resultTodoId }
+    val resultMatch = resultTodo?.let { matchByTodo[it.id] }
+    if (resultTodo != null && resultMatch != null) {
+        MatchResultSheet(vm, resultMatch, resultTodo) { resultTodoId = null }
+    }
     if (routineAddOpen) RoutineAddSheet(categories, sundayFirst, onAdd = vm::addRoutine, onDismiss = { routineAddOpen = false })
     if (routineListOpen) {
         RoutineListSheet(
@@ -668,6 +686,7 @@ private fun HeaderA(
     onProfile: () -> Unit,
     onRoutineAdd: () -> Unit,
     onRoutineList: () -> Unit,
+    onFootball: () -> Unit,
 ) {
     Column(
         Modifier
@@ -684,7 +703,7 @@ private fun HeaderA(
             .padding(end = 8.dp),
     ) {
         Spacer(Modifier.weight(1f))
-        RoutineMenuButton(onAdd = onRoutineAdd, onList = onRoutineList)
+        RoutineMenuButton(onAdd = onRoutineAdd, onList = onRoutineList, onFootball = onFootball)
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -870,6 +889,7 @@ private fun TodoCardA(
     lifted: Boolean,
     subs: List<Subtask>,
     color: Color,
+    match: Match?,
     onToggle: () -> Unit,
     onOpen: () -> Unit,
     onToggleSub: (Subtask) -> Unit,
@@ -944,6 +964,7 @@ private fun TodoCardA(
                                 color = A.Text,
                                 modifier = Modifier.weight(1f, fill = false),
                             )
+                            ScoreBadge(match)
                             SubsBadge(subs, color)
                         }
                     }

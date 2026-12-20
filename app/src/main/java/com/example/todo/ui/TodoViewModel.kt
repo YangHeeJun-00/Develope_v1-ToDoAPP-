@@ -7,6 +7,10 @@ import androidx.lifecycle.viewModelScope
 import com.example.todo.data.Alarms
 import com.example.todo.data.Category
 import com.example.todo.data.Diary
+import com.example.todo.data.Fixture
+import com.example.todo.data.FootballApi
+import com.example.todo.data.FootballPrefs
+import com.example.todo.data.Match
 import com.example.todo.data.KoreaMap
 import com.example.todo.data.RegionMark
 import com.example.todo.data.Routine
@@ -51,6 +55,9 @@ private val addedOrder = compareBy<Todo>({ it.position }, { it.id })
 /** 여행 준비할 일이 들어가는 카테고리 이름 */
 const val TRIP_CATEGORY = "여행"
 
+/** 축구 경기 할 일이 들어가는 카테고리 이름 */
+const val FOOTBALL_CATEGORY = "축구"
+
 /**
  * ViewModel: 화면(Composable)과 데이터(Room·설정) 사이의 중간 관리자.
  * 화면이 회전돼도 살아남고, DB 작업은 viewModelScope 코루틴에서 처리합니다.
@@ -61,6 +68,8 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
     private val dao = TodoDatabase.get(app).todoDao()
     private val records = TodoDatabase.get(app).recordDao()
     val settings = SettingsStore.get(app)
+    private val matchDao = TodoDatabase.get(app).matchDao()
+    val football = FootballPrefs.get(app)
 
     private val _selectedDate = MutableStateFlow(LocalDate.now())
     val selectedDate: StateFlow<LocalDate> = _selectedDate.asStateFlow()
@@ -277,6 +286,80 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
         dao.getTodosBetween(from.toEpochDay(), to.toEpochDay())
             .map { list -> list.groupBy { LocalDate.ofEpochDay(it.date) } }
 
+    // ── 축구 (0.5.19) ──
+
+    /** 모든 경기 (최근 것 먼저) */
+    val matches: StateFlow<List<Match>> = matchDao.getMatches()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** 할 일 id → 경기 */
+    val matchByTodo: StateFlow<Map<Long, Match>> = matches.map { list -> list.associateBy { it.todoId } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    init {
+        refreshScores()
+    }
+
+    /**
+     * 끝났을 경기(킥오프 2시간 뒤가 지난 경기)의 스코어를 API에서 받아 채워요.
+     * 앱을 열 때와 축구 기록 화면을 열 때 불러요. 실패하면 조용히 넘어가고(onDone에 이유), 다음에 다시 해요.
+     */
+    fun refreshScores(onDone: (String?) -> Unit = {}) {
+        viewModelScope.launch {
+            val key = football.apiKey.value
+            if (key.isBlank()) return@launch onDone(null)
+            val due = matchDao.unfinished(System.currentTimeMillis() - 2 * 60 * 60 * 1000L)
+            if (due.isEmpty()) return@launch onDone(null)
+            val result = runCatching { FootballApi.matches(key, due.mapNotNull { it.apiId }) }
+            result.getOrNull()?.forEach { f ->
+                if (f.finished && f.homeScore != null && f.awayScore != null) {
+                    due.firstOrNull { it.apiId == f.apiId }?.let { matchDao.setScore(it.id, f.homeScore, f.awayScore) }
+                }
+            }
+            onDone(result.exceptionOrNull()?.message)
+        }
+    }
+
+    /** 경기를 할 일로 추가: '축구' 카테고리(없으면 만들어요), 킥오프 알람, 2시간 일정 */
+    fun addMatch(f: Fixture) {
+        viewModelScope.launch {
+            var cat = dao.getCategories().first().firstOrNull { it.name == FOOTBALL_CATEGORY }
+            if (cat == null) {
+                dao.insertCategory(Category(name = FOOTBALL_CATEGORY, colorIndex = 3))
+                cat = dao.getCategories().first().firstOrNull { it.name == FOOTBALL_CATEGORY }
+            }
+            val t = f.time
+            val todo = Todo(
+                title = "${f.home} vs ${f.away}",
+                date = t.toLocalDate().toEpochDay(),
+                categoryId = cat?.id,
+                alarmMinute = t.hour * 60 + t.minute,
+                durationMinutes = 120,
+            )
+            val id = dao.insert(todo)
+            Alarms.schedule(app, todo.copy(id = id))
+            matchDao.insert(
+                Match(
+                    todoId = id, apiId = f.apiId, homeId = f.homeId, awayId = f.awayId,
+                    home = f.home, away = f.away, round = f.round, kickoff = f.kickoff,
+                    homeScore = if (f.finished) f.homeScore else null,
+                    awayScore = if (f.finished) f.awayScore else null,
+                ),
+            )
+        }
+    }
+
+    /** 결과 저장 (스코어·득점자·한줄평). done이면 할 일도 끝낸 것으로 */
+    fun saveMatchResult(match: Match, home: Int?, away: Int?, scorers: String, review: String, todo: Todo?, done: Boolean) {
+        viewModelScope.launch {
+            matchDao.update(match.copy(homeScore = home, awayScore = away, scorers = scorers.trim(), review = review.trim()))
+            if (todo != null && done && !todo.isDone) {
+                dao.update(todo.copy(isDone = true))
+                Alarms.schedule(app, todo.copy(isDone = true))
+            }
+        }
+    }
+
     fun selectDate(date: LocalDate) {
         _selectedDate.value = date
         _shownMonth.value = YearMonth.from(date)
@@ -440,6 +523,7 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
             Alarms.cancel(app, todo.id)
             Photos.delete(app, todo.photo)
             dao.deleteTodoWithSubtasks(todo)
+            matchDao.deleteByTodo(todo.id)
         }
     }
 
