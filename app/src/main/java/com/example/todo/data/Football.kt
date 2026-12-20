@@ -182,7 +182,15 @@ object EplNames {
         "QPR" to "QPR", "Portsmouth" to "포츠머스", "Wrexham" to "렉섬", "Charlton" to "찰턴", "Oxford United" to "옥스퍼드",
     )
 
-    fun name(id: Long, fallback: String): String = table[id]?.name ?: byEnglish[fallback.trim()] ?: fallback
+    /** T.0.0.10: "Hull City AFC"·"Hull"처럼 꼬리말이 붙거나 줄어든 영어 이름도 한글로 */
+    fun name(id: Long, fallback: String): String {
+        table[id]?.let { return it.name }
+        val en = fallback.trim()
+        byEnglish[en]?.let { return it }
+        val bare = en.replace(Regex("""\s+(AFC|FC)$"""), "").replace(Regex("""^(AFC|FC)\s+"""), "").trim()
+        byEnglish[bare]?.let { return it }
+        return byEnglish.entries.firstOrNull { (k, _) -> k.startsWith("$bare ") || bare.startsWith("$k ") }?.value ?: en
+    }
     fun emoji(id: Long?): String = id?.let { table[it]?.emoji } ?: "⚽"
 }
 

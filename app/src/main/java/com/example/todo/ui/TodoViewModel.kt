@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.todo.data.Alarms
 import com.example.todo.data.Category
 import com.example.todo.data.Diary
+import com.example.todo.data.EplNames
 import com.example.todo.data.Fixture
 import com.example.todo.data.FootballApi
 import com.example.todo.data.FootballPrefs
@@ -705,6 +706,19 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
             runCatching {
                 matchDao.getMatches().first().forEach { m ->
                     dao.getTodo(m.todoId)?.takeIf { it.durationMinutes != null }?.let { dao.update(it.copy(durationMinutes = null)) }
+                }
+            }
+        }
+        // T.0.0.10: 예전에 영어로 저장된 팀 이름(예: Hull City)을 한글로 (경기 기록·할 일 제목 둘 다)
+        viewModelScope.launch {
+            runCatching {
+                matchDao.getMatches().first().forEach { m ->
+                    val home = EplNames.name(m.homeId ?: 0L, m.home)
+                    val away = EplNames.name(m.awayId ?: 0L, m.away)
+                    if (home == m.home && away == m.away) return@forEach
+                    matchDao.update(m.copy(home = home, away = away))
+                    dao.getTodo(m.todoId)?.takeIf { it.title == "${m.home} vs ${m.away}" }
+                        ?.let { dao.update(it.copy(title = "$home vs $away")) }
                 }
             }
         }

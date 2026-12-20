@@ -481,8 +481,6 @@ fun MatchResultSheet(vm: TodoViewModel, match: Match, todo: Todo?, onDismiss: ()
                 fontSize = 15,
                 modifier = fieldModifier,
             )
-            Spacer(Modifier.height(6.dp))
-            Text("\"이름 23'\"처럼 적은 줄은 득점으로 세어 최다 득점에 반영돼요.", fontSize = 12.sp, color = A.Sub)
             Spacer(Modifier.height(20.dp))
             MainButton("결과 저장") {
                 vm.saveMatchResult(match, home, away, "", summary, todo, done = true)
@@ -495,7 +493,7 @@ fun MatchResultSheet(vm: TodoViewModel, match: Match, todo: Todo?, onDismiss: ()
 // ───────────────────────── 시즌 계산 ─────────────────────────
 
 /** 응원팀 한 시즌 요약 */
-class SeasonSummary(val season: Int, val games: List<Match>, val played: Int, val goalsFor: Int, val goalsAgainst: Int, val topScorer: Pair<String, Int>?)
+class SeasonSummary(val season: Int, val games: List<Match>, val played: Int, val goalsFor: Int, val goalsAgainst: Int)
 
 /** 득점자 줄에서 이름만: "손흥민 23'" → "손흥민", "케인 45+2' (PK)" → "케인" */
 internal fun scorerName(line: String): String =
@@ -510,10 +508,7 @@ internal fun seasonSummary(matches: List<Match>, teamId: Long?, season: Int): Se
     var gf = 0
     var ga = 0
     if (teamId != null) games.forEach { m -> m.goalsFor(teamId)?.let { (f, a) -> gf += f; ga += a } }
-    // 득점자: 응원팀 경기에서 적은 이름을 모두 세요 (상대 팀 득점자도 적었다면 같이 세져요)
-    val top = games.flatMap { it.scorerList() }.map(::scorerName).filter { it.isNotBlank() }
-        .groupingBy { it }.eachCount().maxByOrNull { it.value }?.toPair()
-    return SeasonSummary(season, games, games.count { it.hasScore }, gf, ga, top)
+    return SeasonSummary(season, games, games.count { it.hasScore }, gf, ga)
 }
 
 internal fun currentSeason(today: LocalDate = LocalDate.now()): Int = if (today.monthValue >= 8) today.year else today.year - 1
@@ -565,7 +560,7 @@ private fun MiniStat(label: String, value: String, modifier: Modifier = Modifier
 
 // ───────────────────────── 축구 기록 화면 ─────────────────────────
 
-/** 내 정보 > 축구 기록: 응원팀 시즌 요약(득점·실점, 기록한 경기, 최다 득점) + 경기 목록 */
+/** 내 정보 > 축구 기록: 응원팀 시즌 요약(득점·실점, 기록한 경기) + 경기 목록 */
 @Composable
 fun FootballScreen(vm: TodoViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
     val matches by vm.matches.collectAsStateWithLifecycle()
@@ -653,17 +648,6 @@ fun FootballScreen(vm: TodoViewModel, onBack: () -> Unit, modifier: Modifier = M
                         MiniStat("기록한 경기", "${sum.played}", Modifier.weight(1f))
                         MiniStat("득점", "${sum.goalsFor}", Modifier.weight(1f))
                         MiniStat("실점", "${sum.goalsAgainst}", Modifier.weight(1f))
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(A.Divider))
-                    Row(Modifier.padding(top = 10.dp)) {
-                        Text("최다 득점", fontSize = 14.sp, color = A.Sub, modifier = Modifier.weight(1f))
-                        Text(
-                            sum.topScorer?.let { "${it.first} ${it.second}골" } ?: "–",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = A.Text,
-                        )
                     }
                 }
             }
