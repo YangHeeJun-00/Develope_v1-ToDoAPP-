@@ -203,9 +203,12 @@ private fun MeMain(
         Spacer(Modifier.height(16.dp))
         Card { StatsPreview(vm, onStats) }
 
-        // 축구 기록: 응원팀 이번 시즌 요약 (누르면 축구 기록 화면)
-        Spacer(Modifier.height(16.dp))
-        Card { FootballPreview(vm, onFootball) }
+        // 축구 기록 (실험실): 응원팀 이번 시즌 요약 (누르면 축구 기록 화면)
+        val footballOn by vm.football.enabled.collectAsStateWithLifecycle()
+        if (footballOn) {
+            Spacer(Modifier.height(16.dp))
+            Card { FootballPreview(vm, onFootball) }
+        }
     }
 }
 

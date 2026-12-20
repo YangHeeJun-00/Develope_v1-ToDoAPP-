@@ -55,23 +55,36 @@ import com.example.todo.ui.theme.dk
  */
 data class ReleaseNote(val version: String, val title: String, val note: String)
 
+/**
+ * 실험실 기능 하나: 설정 > 실험실에서 켜고 끄는 아직 다듬는 중인 기능.
+ * 버전은 앱 버전과 따로 T.0.0.1부터 매겨요. notes는 최근 것이 위.
+ */
+data class LabFeature(val key: String, val emoji: String, val name: String, val summary: String, val notes: List<ReleaseNote>) {
+    val version: String get() = notes.first().version
+}
+
+/** 실험실 기능 목록 (새 실험 기능은 여기에 추가) */
+val LabFeatures = listOf(
+    LabFeature(
+        key = "football",
+        emoji = "⚽",
+        name = "EPL 경기 기록",
+        summary = "응원팀 EPL 경기를 할 일로 넣고, 스코어·득점자·한줄평을 남겨요",
+        notes = listOf(
+            ReleaseNote(
+                "T.0.0.1",
+                "EPL 경기 기록 시작",
+                "홈 ☰ > EPL 경기 추가에서 응원팀의 다가오는 EPL 경기를 가까운 순으로 보고, 눌러서 할 일로 넣어요. 킥오프 알림과 2시간 일정이 같이 들어가고 '축구' 카테고리에 모여요. 시각이 아직 안 정해진 경기는 '시간 미정'이 붙어요.\n" +
+                    "앱을 열 때 끝난 경기 스코어를 자동으로 채우고(football-data.org, 조금 늦게 반영), 할 일 카드에 \"2–1\" 스코어가 붙어요.\n" +
+                    "경기 할 일을 체크하면 결과 창이 떠요: 스코어, 득점자(줄마다 한 명), 한줄평.\n" +
+                    "내 정보 > 축구 기록에서 시즌별 득점·실점, 기록한 경기 수, 최다 득점자와 경기 목록을 봐요. 오른쪽 위 톱니바퀴에서 API 키와 응원팀을 정해요."
+            ),
+        ),
+    ),
+)
+
 /** 업데이트 내역 (새 버전을 낼 때 맨 위에 추가) */
 val ReleaseNotes = listOf(
-    ReleaseNote(
-        "0.5.20",
-        "EPL 다가오는 경기 고침",
-        "EPL 경기 추가에서 시즌 끝 쪽 경기만 보이던 문제를 고쳤어요. 이제 바로 다음 경기부터 가까운 순으로 12경기가 보여요.\n" +
-            "킥오프 시각이 아직 정해지지 않은 경기에는 '시간 미정'이 붙어요.\n" +
-            "2부에서 올라온 팀(헐 시티, 코번트리 등)도 한글 이름으로 보여요."
-    ),
-    ReleaseNote(
-        "0.5.19",
-        "EPL 경기 기록",
-        "홈 ☰ > EPL 경기 추가에서 응원팀의 다가오는 EPL 경기를 눌러 할 일로 넣어요. 킥오프 알림과 2시간 일정이 같이 들어가고 '축구' 카테고리에 모여요.\n" +
-            "경기가 끝나면 스코어가 자동으로 채워지고(football-data.org, 조금 늦게 반영), 할 일 카드에 \"2–1\" 스코어가 붙어요.\n" +
-            "경기 할 일을 체크하면 결과 창이 떠요: 스코어, 득점자(줄마다 한 명), 한줄평.\n" +
-            "내 정보 > 축구 기록에서 시즌별 득점·실점, 기록한 경기 수, 최다 득점자와 경기 목록을 봐요. 오른쪽 위 톱니바퀴에서 API 키와 응원팀을 정해요."
-    ),
     ReleaseNote(
         "0.5.18",
         "루틴 지우기 전에 확인",

@@ -91,7 +91,7 @@ internal fun routineDaysText(days: Int): String = when (days) {
 
 /** 홈 머리 맨 위 오른쪽 ☰ : 누르면 루틴 추가 / 루틴 목록 / EPL 경기 추가 */
 @Composable
-internal fun RoutineMenuButton(onAdd: () -> Unit, onList: () -> Unit, onFootball: () -> Unit) {
+internal fun RoutineMenuButton(onAdd: () -> Unit, onList: () -> Unit, onFootball: (() -> Unit)? = null) {
     var open by remember { mutableStateOf(false) }
     Box {
         Box(
@@ -151,24 +151,27 @@ internal fun RoutineMenuButton(onAdd: () -> Unit, onList: () -> Unit, onFootball
                     onList()
                 },
             )
-            DropdownMenuItem(
-                leadingIcon = {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.size(32.dp).clip(CircleShape).background(A.LightBlue),
-                    ) { Text("⚽", fontSize = 15.sp) }
-                },
-                text = {
-                    Column(Modifier.padding(vertical = 4.dp)) {
-                        Text("EPL 경기 추가", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = A.Text)
-                        Text("응원팀 경기를 할 일로 넣어요", fontSize = 12.sp, color = A.Sub)
-                    }
-                },
-                onClick = {
-                    open = false
-                    onFootball()
-                },
-            )
+            // 실험실에서 켰을 때만 (설정 > 실험실 > EPL 경기 기록)
+            if (onFootball != null) {
+                DropdownMenuItem(
+                    leadingIcon = {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.size(32.dp).clip(CircleShape).background(A.LightBlue),
+                        ) { Text("⚽", fontSize = 15.sp) }
+                    },
+                    text = {
+                        Column(Modifier.padding(vertical = 4.dp)) {
+                            Text("EPL 경기 추가", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = A.Text)
+                            Text("응원팀 경기를 할 일로 넣어요", fontSize = 12.sp, color = A.Sub)
+                        }
+                    },
+                    onClick = {
+                        open = false
+                        onFootball()
+                    },
+                )
+            }
         }
     }
 }

@@ -307,7 +307,7 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
     fun refreshScores(onDone: (String?) -> Unit = {}) {
         viewModelScope.launch {
             val key = football.apiKey.value
-            if (key.isBlank()) return@launch onDone(null)
+            if (!football.enabled.value || key.isBlank()) return@launch onDone(null)
             val due = matchDao.unfinished(System.currentTimeMillis() - 2 * 60 * 60 * 1000L)
             if (due.isEmpty()) return@launch onDone(null)
             val result = runCatching { FootballApi.matches(key, due.mapNotNull { it.apiId }) }

@@ -65,6 +65,8 @@ import com.example.todo.ui.HintField
 import com.example.todo.ui.RadioRow
 import androidx.compose.foundation.selection.selectableGroup
 import com.example.todo.ui.ReleaseNotes
+import com.example.todo.ui.LabFeatures
+import com.example.todo.ui.LabFeature
 import com.example.todo.ui.TodoViewModel
 import com.example.todo.ui.theme.A
 import com.example.todo.ui.theme.CATEGORY_COLOR_COUNT
@@ -106,6 +108,7 @@ fun SettingsA(vm: TodoViewModel, modifier: Modifier = Modifier, onBack: (() -> U
         "feedback" -> FeedbackPage(vm, LookA, A.Bg, modifier, onBack = { sub = null })
         "history" -> ReleaseHistoryA(modifier, onBack = { sub = null })
         "reminder" -> ReminderA(vm, modifier, onBack = { sub = null })
+        "lab" -> LabA(vm, modifier, onBack = { sub = null })
         else -> SettingsMainA(
             vm,
             modifier,
@@ -113,6 +116,7 @@ fun SettingsA(vm: TodoViewModel, modifier: Modifier = Modifier, onBack: (() -> U
             onFeedback = { sub = "feedback" },
             onHistory = { sub = "history" },
             onReminder = { sub = "reminder" },
+            onLab = { sub = "lab" },
             onProfile = { profileOpen = true },
             onBack = onBack,
         )
@@ -128,6 +132,7 @@ private fun SettingsMainA(
     onFeedback: () -> Unit,
     onHistory: () -> Unit,
     onReminder: () -> Unit,
+    onLab: () -> Unit,
     onProfile: () -> Unit,
     onBack: (() -> Unit)? = null,
 ) {
@@ -345,6 +350,25 @@ private fun SettingsMainA(
                         uncheckedBorderColor = Color.Transparent,
                     ),
                 )
+            }
+        }
+
+        // 실험실: 아직 다듬는 중인 기능을 켜고 꺼요 (버전은 T.0.0.1부터 따로)
+        SectionLabel("실험실")
+        val footballOn by vm.football.enabled.collectAsStateWithLifecycle()
+        CardA {
+            RowA(onClick = onLab) {
+                Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                    Text("🧪 실험실", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = A.Text)
+                    Spacer(Modifier.height(2.dp))
+                    val on = LabFeatures.count { it.key == "football" && footballOn }
+                    Text(
+                        "실험 기능 ${LabFeatures.size}개 · 켜 둔 기능 ${on}개",
+                        fontSize = 13.sp,
+                        color = A.Sub,
+                    )
+                }
+                Text("›", fontSize = 22.sp, color = A.Sub)
             }
         }
 
@@ -904,6 +928,97 @@ private fun CategoryEditSheet(
                 picking = false
             },
         )
+    }
+}
+
+/**
+ * 설정 > 실험실: 기능마다 켜기/끄기, 실험실 버전(T.0.0.1부터), 바뀐 내용.
+ * 꺼도 그동안 남긴 기록은 지우지 않아요.
+ */
+@Composable
+private fun LabA(vm: TodoViewModel, modifier: Modifier, onBack: () -> Unit) {
+    val footballOn by vm.football.enabled.collectAsStateWithLifecycle()
+    Column(
+        modifier
+            .fillMaxSize()
+            .background(A.Bg)
+            .verticalScroll(rememberScrollState())
+            .statusBarsPadding()
+            .padding(horizontal = 20.dp, vertical = 16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onBack),
+            ) { Text("‹", fontSize = 28.sp, color = A.Text) }
+            Spacer(Modifier.width(4.dp))
+            Text("실험실", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = A.Text)
+        }
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "아직 다듬는 중인 기능이에요. 켜면 바로 쓸 수 있고, 꺼도 남긴 기록은 지워지지 않아요.",
+            fontSize = 14.sp,
+            color = A.Sub,
+            modifier = Modifier.padding(start = 4.dp),
+        )
+        LabFeatures.forEach { f ->
+            val on = when (f.key) {
+                "football" -> footballOn
+                else -> false
+            }
+            val setOn: (Boolean) -> Unit = when (f.key) {
+                "football" -> vm.football::setEnabled
+                else -> { _ -> }
+            }
+            SectionLabel("${f.emoji} ${f.name}")
+            CardA {
+                RowA {
+                    Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(f.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = A.Text)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                f.version,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = A.Primary,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(A.LightBlue)
+                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                            )
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        Text(f.summary, fontSize = 13.sp, color = A.Sub)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Switch(
+                        checked = on,
+                        onCheckedChange = setOn,
+                        colors = SwitchDefaults.colors(
+                            checkedTrackColor = A.Primary,
+                            checkedThumbColor = Color.White,
+                            uncheckedTrackColor = A.Divider,
+                            uncheckedThumbColor = Color.White,
+                            uncheckedBorderColor = Color.Transparent,
+                        ),
+                    )
+                }
+                f.notes.forEach { n ->
+                    DividerA()
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
+                        Text("${n.version} · ${n.title}", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = A.Text)
+                        n.note.lines().filter { it.isNotBlank() }.forEach { line ->
+                            Text("· $line", fontSize = 13.sp, lineHeight = 19.sp, color = A.Memo, modifier = Modifier.padding(top = 4.dp))
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(24.dp))
     }
 }
 

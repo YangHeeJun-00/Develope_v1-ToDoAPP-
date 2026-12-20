@@ -153,7 +153,10 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
     val showOtherDays by vm.settings.showOtherMonthDays.collectAsStateWithLifecycle()
     val monthProgress by vm.monthProgress.collectAsStateWithLifecycle()
     val collapsed by vm.settings.collapsedGroups.collectAsStateWithLifecycle()
-    val matchByTodo by vm.matchByTodo.collectAsStateWithLifecycle()
+    val footballOn by vm.football.enabled.collectAsStateWithLifecycle()
+    val matchByTodoAll by vm.matchByTodo.collectAsStateWithLifecycle()
+    // 실험실에서 꺼 두면 경기 표시·결과 창 없이 보통 할 일처럼 보여요
+    val matchByTodo = if (footballOn) matchByTodoAll else emptyMap()
     // 축구: 경기 추가 시트, 결과 기록 시트(할 일 id)
     var matchAddOpen by rememberSaveable { mutableStateOf(false) }
     var resultTodoId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -559,7 +562,7 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                             .verticalScroll(rememberScrollState())
                             .padding(bottom = 20.dp),
                     ) {
-                        HeaderA(today, selectedDate, dayTodos, monthProgress, name, intro, onProfile = { profileOpen = true }, onRoutineAdd = { routineAddOpen = true }, onRoutineList = { routineListOpen = true }, onFootball = { matchAddOpen = true })
+                        HeaderA(today, selectedDate, dayTodos, monthProgress, name, intro, onProfile = { profileOpen = true }, onRoutineAdd = { routineAddOpen = true }, onRoutineList = { routineListOpen = true }, onFootball = if (footballOn) ({ matchAddOpen = true }) else null)
                         calendarCard()
                     }
                     VerticalDivider(color = A.Divider)
@@ -590,7 +593,7 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                         contentPadding = PaddingValues(bottom = 188.dp),
                     ) {
                         item(key = "header") {
-                            HeaderA(today, selectedDate, dayTodos, monthProgress, name, intro, onProfile = { profileOpen = true }, onRoutineAdd = { routineAddOpen = true }, onRoutineList = { routineListOpen = true }, onFootball = { matchAddOpen = true })
+                            HeaderA(today, selectedDate, dayTodos, monthProgress, name, intro, onProfile = { profileOpen = true }, onRoutineAdd = { routineAddOpen = true }, onRoutineList = { routineListOpen = true }, onFootball = if (footballOn) ({ matchAddOpen = true }) else null)
                         }
                         item(key = "calendar") { calendarCard() }
                         todoItems()
@@ -634,7 +637,7 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
     }
 
     if (profileOpen) ProfileSheet(vm, LookA) { profileOpen = false }
-    if (matchAddOpen) MatchAddSheet(vm) { matchAddOpen = false }
+    if (matchAddOpen && footballOn) MatchAddSheet(vm) { matchAddOpen = false }
     val resultTodo = dayTodos.firstOrNull { it.id == resultTodoId }
     val resultMatch = resultTodo?.let { matchByTodo[it.id] }
     if (resultTodo != null && resultMatch != null) {
@@ -686,7 +689,7 @@ private fun HeaderA(
     onProfile: () -> Unit,
     onRoutineAdd: () -> Unit,
     onRoutineList: () -> Unit,
-    onFootball: () -> Unit,
+    onFootball: (() -> Unit)?,
 ) {
     Column(
         Modifier

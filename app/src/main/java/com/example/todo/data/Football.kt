@@ -23,7 +23,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 
 /**
- * 축구 경기 하나 (0.5.19). 할 일(todoId)과 짝이에요: 할 일은 홈 목록·알람·달력을 맡고,
+ * 축구 경기 하나 (실험실 T.0.0.1). 할 일(todoId)과 짝이에요: 할 일은 홈 목록·알람·달력을 맡고,
  * 이 줄은 팀·스코어·득점자·한줄평을 맡아요. 여행이 tripId로 할 일과 묶이는 것과 같은 방식.
  * 팀 이름은 한글로 저장하고, API 팀 id는 응원팀이 홈인지 원정인지 가르는 데 써요.
  */
@@ -169,6 +169,15 @@ object EplNames {
 class FootballPrefs private constructor(context: Context) {
     private val prefs = context.getSharedPreferences("football", Context.MODE_PRIVATE)
 
+    /** 실험실에서 켰는지 (기본: 꺼짐). 꺼 두면 홈 메뉴·카드 스코어·결과 창·내 정보 카드가 숨고, 기록은 그대로 남아요 */
+    private val _enabled = MutableStateFlow(prefs.getBoolean(KEY_ENABLED, false))
+    val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
+
+    fun setEnabled(on: Boolean) {
+        _enabled.value = on
+        prefs.edit().putBoolean(KEY_ENABLED, on).apply()
+    }
+
     private val _apiKey = MutableStateFlow(prefs.getString(KEY_API, "") ?: "")
     val apiKey: StateFlow<String> = _apiKey.asStateFlow()
 
@@ -190,6 +199,7 @@ class FootballPrefs private constructor(context: Context) {
     }
 
     companion object {
+        private const val KEY_ENABLED = "lab_enabled"
         private const val KEY_API = "api_key"
         private const val KEY_TEAM = "team_id"
         private const val KEY_TEAM_NAME = "team_name"
