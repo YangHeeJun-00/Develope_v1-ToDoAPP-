@@ -932,7 +932,7 @@ private fun CategoryEditSheet(
 }
 
 /**
- * 설정 > 실험실: 기능마다 켜기/끄기, 실험실 버전(T.0.0.1부터), 바뀐 내용.
+ * 설정 > 실험실: 기능마다 사용 여부(켜기/끄기)만. 실험실 버전·내역은 코드(LabFeatures)에만 적어 둬요.
  * 꺼도 그동안 남긴 기록은 지우지 않아요.
  */
 @Composable
@@ -973,24 +973,11 @@ private fun LabA(vm: TodoViewModel, modifier: Modifier, onBack: () -> Unit) {
                 "football" -> vm.football::setEnabled
                 else -> { _ -> }
             }
-            SectionLabel("${f.emoji} ${f.name}")
+            Spacer(Modifier.height(16.dp))
             CardA {
                 RowA {
                     Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(f.name, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = A.Text)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                f.version,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = A.Primary,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(7.dp))
-                                    .background(A.LightBlue)
-                                    .padding(horizontal = 7.dp, vertical = 2.dp),
-                            )
-                        }
+                        Text("${f.emoji} ${f.name}", fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = A.Text)
                         Spacer(Modifier.height(2.dp))
                         Text(f.summary, fontSize = 13.sp, color = A.Sub)
                     }
@@ -1006,15 +993,6 @@ private fun LabA(vm: TodoViewModel, modifier: Modifier, onBack: () -> Unit) {
                             uncheckedBorderColor = Color.Transparent,
                         ),
                     )
-                }
-                f.notes.forEach { n ->
-                    DividerA()
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp)) {
-                        Text("${n.version} · ${n.title}", fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = A.Text)
-                        n.note.lines().filter { it.isNotBlank() }.forEach { line ->
-                            Text("· $line", fontSize = 13.sp, lineHeight = 19.sp, color = A.Memo, modifier = Modifier.padding(top = 4.dp))
-                        }
-                    }
                 }
             }
         }

@@ -344,7 +344,6 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
             date = t.toLocalDate().toEpochDay(),
             categoryId = categoryId,
             alarmMinute = t.hour * 60 + t.minute,
-            durationMinutes = 120,
             isDone = done,
         )
         val id = dao.insert(todo)
@@ -680,6 +679,14 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
             if (withMatch.isEmpty()) return@launch
             val old = dao.getCategories().first().firstOrNull { it.name == OLD_FOOTBALL_CATEGORY } ?: return@launch
             if (dao.getCategories().first().none { it.name == FOOTBALL_CATEGORY }) dao.updateCategory(old.id, FOOTBALL_CATEGORY, old.colorIndex)
+        }
+        // T.0.0.6: 경기 할 일은 킥오프 시각 하나만 (예전에 넣은 2시간 일정은 지워요)
+        viewModelScope.launch {
+            runCatching {
+                matchDao.getMatches().first().forEach { m ->
+                    dao.getTodo(m.todoId)?.takeIf { it.durationMinutes != null }?.let { dao.update(it.copy(durationMinutes = null)) }
+                }
+            }
         }
     }
 }

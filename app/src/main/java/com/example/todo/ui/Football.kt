@@ -224,7 +224,7 @@ fun MatchAddSheet(vm: TodoViewModel, onDismiss: () -> Unit) {
                 MainButton("API 키와 응원팀 설정") { settingsOpen = true }
             } else {
                 Text(
-                    "응원팀의 이번 시즌 경기가 모두 '⚽ 해외축구' 할 일로 들어가 있어요. 끝난 경기는 스코어와 함께 끝낸 할 일로, 남은 경기는 킥오프 알림과 함께 들어가요. 앱을 열 때마다 바뀐 시각과 스코어를 맞춰요.",
+                    "응원팀의 이번 시즌 경기가 모두 '⚽ 해외축구' 할 일로 들어가 있어요. 끝난 경기는 스코어와 함께 끝낸 할 일로, 남은 경기는 킥오프 시각에 알림이 와요. 앱을 열 때마다 바뀐 시각과 스코어를 맞춰요.",
                     fontSize = 13.sp,
                     color = A.Sub,
                 )
@@ -725,11 +725,11 @@ fun FootballScreen(vm: TodoViewModel, onBack: () -> Unit, modifier: Modifier = M
 @Composable
 private fun MatchRow(m: Match, teamId: Long?, onClick: () -> Unit) {
     val d = m.date
-    // 응원팀 기준으로 "vs 상대"(홈) / "@ 상대"(원정), 응원팀 경기가 아니면 "홈 vs 원정"
+    // 응원팀 기준으로 "홈 · 상대" / "원정 · 상대", 응원팀 경기가 아니면 "홈 vs 원정"
     val title = when (teamId) {
         null -> "${m.home} vs ${m.away}"
-        m.homeId -> "vs ${m.away}"
-        m.awayId -> "@ ${m.home}"
+        m.homeId -> "홈 · ${m.away}"
+        m.awayId -> "원정 · ${m.home}"
         else -> "${m.home} vs ${m.away}"
     }
     Row(
