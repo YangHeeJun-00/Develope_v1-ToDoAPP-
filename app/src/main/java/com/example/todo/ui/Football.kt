@@ -55,6 +55,8 @@ import com.example.todo.data.FootballApi
 import com.example.todo.data.Match
 import com.example.todo.data.Todo
 import com.example.todo.ui.theme.A
+import com.example.todo.ui.theme.DangerRed
+import com.example.todo.ui.theme.dk
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -706,7 +708,8 @@ fun FootballScreen(vm: TodoViewModel, onBack: () -> Unit, modifier: Modifier = M
                         modifier = Modifier.padding(16.dp),
                     )
                 }
-                sum.games.forEachIndexed { i, m ->
+                // 1R가 맨 위, 아래로 라운드 순서대로 쌓여요
+                sum.games.sortedWith(compareBy<Match>({ it.round ?: Int.MAX_VALUE }, { it.kickoff })).forEachIndexed { i, m ->
                     if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(A.Divider))
                     MatchRow(m, teamId) { openId = m.id }
                 }
@@ -722,16 +725,22 @@ fun FootballScreen(vm: TodoViewModel, onBack: () -> Unit, modifier: Modifier = M
     }
 }
 
+/** 응원팀 결과 색: 이기면 초록, 지면 빨강, 비기면 기본 (글자색, 바탕색) */
+@Composable
+private fun resultColors(m: Match, teamId: Long?): Pair<Color, Color> {
+    val gf = teamId?.let { m.goalsFor(it) } ?: return A.Text to A.CatBg
+    return when {
+        gf.first > gf.second -> dk(Color(0xFF237032), Color(0xFF6FD383)) to dk(Color(0xFFEBF7EE), Color(0xFF1D3324))
+        gf.first < gf.second -> DangerRed to dk(Color(0xFFFDEDEC), Color(0xFF3A2020))
+        else -> A.Text to A.CatBg
+    }
+}
+
+/** 경기 기록 한 줄: "1R  맨유 vs 첼시  2–1" (홈 팀이 앞, 응원팀 결과에 따라 스코어 색) */
 @Composable
 private fun MatchRow(m: Match, teamId: Long?, onClick: () -> Unit) {
     val d = m.date
-    // 응원팀 기준으로 "홈 · 상대" / "원정 · 상대", 응원팀 경기가 아니면 "홈 vs 원정"
-    val title = when (teamId) {
-        null -> "${m.home} vs ${m.away}"
-        m.homeId -> "홈 · ${m.away}"
-        m.awayId -> "원정 · ${m.home}"
-        else -> "${m.home} vs ${m.away}"
-    }
+    val (fg, bg) = if (m.hasScore) resultColors(m, teamId) else A.Sub to A.CatBg
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -740,9 +749,15 @@ private fun MatchRow(m: Match, teamId: Long?, onClick: () -> Unit) {
             .heightIn(min = 52.dp)
             .padding(horizontal = 16.dp, vertical = 8.dp),
     ) {
-        Text("%02d.%02d".format(d.monthValue, d.dayOfMonth), fontSize = 12.sp, color = A.Sub, modifier = Modifier.width(44.dp))
+        Text(
+            m.round?.let { "${it}R" } ?: "%02d.%02d".format(d.monthValue, d.dayOfMonth),
+            fontSize = 13.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = A.Sub,
+            modifier = Modifier.width(44.dp),
+        )
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = A.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("${m.home} vs ${m.away}", fontSize = 14.sp, fontWeight = FontWeight.Bold, color = A.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (m.review.isNotBlank()) {
                 Text(m.review, fontSize = 12.sp, color = A.Sub, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -751,10 +766,10 @@ private fun MatchRow(m: Match, teamId: Long?, onClick: () -> Unit) {
             m.scoreText ?: "예정",
             fontSize = 13.sp,
             fontWeight = FontWeight.ExtraBold,
-            color = if (m.hasScore) A.Text else A.Sub,
+            color = fg,
             modifier = Modifier
                 .clip(RoundedCornerShape(7.dp))
-                .background(A.CatBg)
+                .background(bg)
                 .padding(horizontal = 8.dp, vertical = 3.dp),
         )
     }
