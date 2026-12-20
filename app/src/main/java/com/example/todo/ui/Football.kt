@@ -2,6 +2,7 @@ package com.example.todo.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -585,6 +586,12 @@ fun FootballScreen(vm: TodoViewModel, onBack: () -> Unit, modifier: Modifier = M
     var addOpen by remember { mutableStateOf(false) }
     var openId by rememberSaveable { mutableStateOf<Long?>(null) }
     var note by remember { mutableStateOf<String?>(null) }
+    var leagueOpen by rememberSaveable { mutableStateOf(false) }
+    androidx.activity.compose.BackHandler(enabled = leagueOpen) { leagueOpen = false }
+    if (leagueOpen) {
+        LeagueScreen(vm, onBack = { leagueOpen = false }, modifier = modifier)
+        return
+    }
     LaunchedEffect(Unit) {
         vm.syncTeam { _, err -> if (err != null) note = err }
         vm.refreshScores { if (it != null) note = it }
@@ -666,6 +673,24 @@ fun FootballScreen(vm: TodoViewModel, onBack: () -> Unit, modifier: Modifier = M
                 Spacer(Modifier.height(8.dp))
                 Text("스코어를 불러오지 못했어요: $it", fontSize = 12.sp, color = A.Sub)
             }
+            Spacer(Modifier.height(12.dp))
+            // EPL 일정: 리그 전체를 라운드별로 (할 일로는 안 넣어요)
+            Card {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { leagueOpen = true }
+                        .heightIn(min = 60.dp)
+                        .padding(horizontal = 16.dp),
+                ) {
+                    Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                        Text("📅 EPL 일정", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = A.Text)
+                        Text("리그 전체 경기와 결과를 라운드별로 봐요", fontSize = 12.sp, color = A.Sub)
+                    }
+                    Text("›", fontSize = 20.sp, color = A.Sub)
+                }
+            }
             Spacer(Modifier.height(16.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("경기 기록", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = A.Text, modifier = Modifier.weight(1f))
@@ -743,4 +768,170 @@ private fun Card(content: @Composable () -> Unit) {
             .clip(RoundedCornerShape(16.dp))
             .background(A.Card),
     ) { content() }
+}
+
+// ───────────────────────── EPL 일정 (T.0.0.4) ─────────────────────────
+
+/** 지금 볼 라운드: 아직 안 끝난 경기가 있는 가장 앞 라운드 (다 끝났으면 마지막) */
+private fun currentRound(list: List<Fixture>): Int =
+    list.filter { !it.finished }.mapNotNull { it.round }.minOrNull() ?: list.mapNotNull { it.round }.maxOrNull() ?: 1
+
+/**
+ * 축구 기록 > EPL 일정: 리그 전체 경기를 라운드별로 (‹ › 로 넘겨요). 할 일로는 넣지 않아요.
+ * 응원팀 경기는 파랗게, 경기를 꾹 누르면 그 경기만 할 일로 넣어요.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+fun LeagueScreen(vm: TodoViewModel, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    val league by vm.league.collectAsStateWithLifecycle()
+    val teamId by vm.football.teamId.collectAsStateWithLifecycle()
+    val matches by vm.matches.collectAsStateWithLifecycle()
+    var error by remember { mutableStateOf<String?>(null) }
+    var round by rememberSaveable { mutableStateOf<Int?>(null) }
+    var toast by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(Unit) { vm.loadLeague { error = it } }
+    val list = league.orEmpty()
+    LaunchedEffect(league) { if (round == null && list.isNotEmpty()) round = currentRound(list) }
+    val maxRound = list.mapNotNull { it.round }.maxOrNull() ?: 38
+    val r = round ?: 1
+    val games = list.filter { it.round == r }
+    val added = matches.mapNotNull { it.apiId }.toSet()
+
+    Column(modifier.fillMaxSize().background(A.Bg).statusBarsPadding()) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 8.dp)) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onBack),
+            ) { Text("‹", fontSize = 28.sp, color = A.Text) }
+            Text("축구 기록", fontSize = 15.sp, color = A.Sub, modifier = Modifier.weight(1f))
+            SmallButton("새로고침", filled = false) {
+                error = null
+                vm.loadLeague(force = true) { error = it }
+            }
+        }
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+        ) {
+            Text("EPL 일정", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = A.Text)
+            Spacer(Modifier.height(12.dp))
+            when {
+                error != null && league == null -> Text(error ?: "", fontSize = 14.sp, color = A.Sub)
+                league == null -> Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(color = A.Primary, strokeWidth = 3.dp, modifier = Modifier.size(28.dp))
+                }
+                else -> {
+                    // 라운드 넘기기
+                    val first = games.minOfOrNull { it.kickoff }
+                    val last = games.maxOfOrNull { it.kickoff }
+                    fun md(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneId.systemDefault()).let { "%d.%02d".format(it.monthValue, it.dayOfMonth) }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(A.Card).padding(8.dp),
+                    ) {
+                        StepButton("‹", "이전 라운드") { round = (r - 1).coerceAtLeast(1) }
+                        Text(
+                            "${r}R" + (if (first != null && last != null) " · ${md(first)}" + (if (md(first) != md(last)) " ~ ${md(last)}" else "") else ""),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = A.Text,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.weight(1f),
+                        )
+                        StepButton("›", "다음 라운드") { round = (r + 1).coerceAtMost(maxRound) }
+                    }
+                    Spacer(Modifier.height(10.dp))
+                    Card {
+                        var lastDay: LocalDate? = null
+                        games.forEach { f ->
+                            val day = f.time.toLocalDate()
+                            if (day != lastDay) {
+                                Text(
+                                    "${day.monthValue}월 ${day.dayOfMonth}일 (${KO_DOW[day.dayOfWeek.value - 1]})",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = A.Sub,
+                                    modifier = Modifier.padding(start = 14.dp, top = 12.dp, bottom = 2.dp),
+                                )
+                                lastDay = day
+                            }
+                            LeagueRow(
+                                f = f,
+                                mine = teamId != null && (f.homeId == teamId || f.awayId == teamId),
+                                added = f.apiId in added,
+                                onLongPress = {
+                                    if (f.apiId in added) {
+                                        toast = "이미 할 일에 있는 경기예요"
+                                    } else {
+                                        vm.addMatch(f)
+                                        toast = "${f.home} vs ${f.away} 경기를 할 일로 넣었어요"
+                                    }
+                                },
+                            )
+                        }
+                        if (games.isEmpty()) Text("이 라운드 경기가 없어요.", fontSize = 14.sp, color = A.Sub, modifier = Modifier.padding(16.dp))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        toast ?: "응원팀 경기는 파랗게 보여요. 경기를 꾹 누르면 그 경기만 할 일로 넣어요. ✓는 이미 할 일에 있는 경기예요.",
+                        fontSize = 12.sp,
+                        fontWeight = if (toast != null) FontWeight.Bold else FontWeight.Normal,
+                        color = if (toast != null) A.Primary else A.Sub,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
+                    error?.let {
+                        Spacer(Modifier.height(6.dp))
+                        Text(it, fontSize = 12.sp, color = A.Sub, modifier = Modifier.padding(horizontal = 4.dp))
+                    }
+                }
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun LeagueRow(f: Fixture, mine: Boolean, added: Boolean, onLongPress: () -> Unit) {
+    val t = f.time
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (mine) A.LightBlue else Color.Transparent)
+            .combinedClickable(onClick = {}, onLongClick = onLongPress)
+            .heightIn(min = 44.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+    ) {
+        Text(
+            when {
+                f.finished -> "종료"
+                f.timeTbd -> "미정"
+                else -> "%02d:%02d".format(t.hour, t.minute)
+            },
+            fontSize = 11.sp,
+            color = A.Sub,
+            modifier = Modifier.width(36.dp),
+        )
+        Text(f.home, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = A.Text, textAlign = TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(
+            if (f.homeScore != null && f.awayScore != null && f.finished) "${f.homeScore}–${f.awayScore}" else "vs",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Black,
+            color = if (f.finished) A.Text else A.Sub,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .padding(horizontal = 6.dp)
+                .clip(RoundedCornerShape(7.dp))
+                .background(A.CatBg)
+                .width(44.dp)
+                .padding(vertical = 2.dp),
+        )
+        Text(f.away, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = A.Text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(if (added) "✓" else "", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = A.Primary, modifier = Modifier.width(14.dp))
+    }
 }

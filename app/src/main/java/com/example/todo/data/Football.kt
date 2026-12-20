@@ -290,6 +290,12 @@ object FootballApi {
         (0 until arr.length()).map { parse(arr.getJSONObject(it)) }.sortedBy { it.kickoff }
     }
 
+    /** EPL 이번 시즌 전체 경기 (380경기, 날짜순). 축구 기록 > EPL 일정에서 라운드별로 보여 줘요 */
+    suspend fun league(key: String): List<Fixture> = withContext(Dispatchers.IO) {
+        val arr = get("/competitions/PL/matches", key).getJSONArray("matches")
+        (0 until arr.length()).map { parse(arr.getJSONObject(it)) }.sortedBy { it.kickoff }
+    }
+
     /** 경기 id들의 지금 상태 (스코어 채우기) */
     suspend fun matches(key: String, ids: List<Long>): List<Fixture> = withContext(Dispatchers.IO) {
         if (ids.isEmpty()) return@withContext emptyList()

@@ -420,6 +420,27 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
         } }
     }
 
+    /** EPL 일정 화면용 리그 전체 경기 (메모리에만, 화면을 열 때 받아요) */
+    private val _league = MutableStateFlow<List<Fixture>?>(null)
+    val league: StateFlow<List<Fixture>?> = _league.asStateFlow()
+    private var leagueAt = 0L
+
+    /** 리그 전체 경기를 받아요. 10분 안에 받은 게 있으면 그대로 써요 (force면 다시) */
+    fun loadLeague(force: Boolean = false, onDone: (String?) -> Unit = {}) {
+        viewModelScope.launch {
+            val key = football.apiKey.value
+            if (key.isBlank()) return@launch onDone("API 키를 먼저 넣어 주세요")
+            if (!force && _league.value != null && System.currentTimeMillis() - leagueAt < 10 * 60 * 1000L) return@launch onDone(null)
+            runCatching { FootballApi.league(key) }
+                .onSuccess {
+                    _league.value = it
+                    leagueAt = System.currentTimeMillis()
+                    onDone(null)
+                }
+                .onFailure { onDone(it.message ?: "불러오지 못했어요") }
+        }
+    }
+
     /** 불러오기가 겹쳐서 같은 경기가 두 번 들어가지 않게 */
     private val syncLock = Mutex()
 
