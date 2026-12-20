@@ -75,6 +75,8 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
     val settings = SettingsStore.get(app)
     private val matchDao = TodoDatabase.get(app).matchDao()
     val football = FootballPrefs.get(app)
+    /** 불러오기가 겹쳐서 같은 경기가 두 번 들어가지 않게 (init에서 바로 쓰니 맨 위에 둬요) */
+    private val syncLock = Mutex()
 
     private val _selectedDate = MutableStateFlow(LocalDate.now())
     val selectedDate: StateFlow<LocalDate> = _selectedDate.asStateFlow()
@@ -301,18 +303,6 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
     val matchByTodo: StateFlow<Map<Long, Match>> = matches.map { list -> list.associateBy { it.todoId } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
-    init {
-        syncTeam()
-        refreshScores()
-        // T.0.0.2: 예전 '축구' 카테고리 이름을 '⚽ 해외축구'로 (경기가 들어 있는 카테고리만)
-        viewModelScope.launch {
-            val withMatch = matchDao.getMatches().first().map { it.todoId }.toSet()
-            if (withMatch.isEmpty()) return@launch
-            val old = dao.getCategories().first().firstOrNull { it.name == OLD_FOOTBALL_CATEGORY } ?: return@launch
-            if (dao.getCategories().first().none { it.name == FOOTBALL_CATEGORY }) dao.updateCategory(old.id, FOOTBALL_CATEGORY, old.colorIndex)
-        }
-    }
-
     /**
      * 끝났을 경기(킥오프 2시간 뒤가 지난 경기)의 스코어를 API에서 받아 채워요.
      * 앱을 열 때와 축구 기록 화면을 열 때 불러요. 실패하면 조용히 넘어가고(onDone에 이유), 다음에 다시 해요.
@@ -383,7 +373,7 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
      * 끝난 경기는 스코어를 채워요. 응원팀을 고를 때, 앱을 열 때, 축구 기록 화면을 열 때 불러요.
      */
     fun syncTeam(onDone: (SyncResult?, String?) -> Unit = { _, _ -> }) {
-        viewModelScope.launch { syncLock.withLock {
+        viewModelScope.launch { syncLock.withLock { try {
             val key = football.apiKey.value
             val team = football.teamId.value
             if (!football.enabled.value || key.isBlank() || team == null) return@launch onDone(null, null)
@@ -417,7 +407,12 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
                 }
             }
             onDone(SyncResult(added, moved, scored), null)
-        } }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // 불러오다 실패해도 앱이 꺼지지 않게
+            onDone(null, e.message ?: "불러오지 못했어요")
+        } } }
     }
 
     /** EPL 일정 화면용 리그 전체 경기 (메모리에만, 화면을 열 때 받아요) */
@@ -441,8 +436,6 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** 불러오기가 겹쳐서 같은 경기가 두 번 들어가지 않게 */
-    private val syncLock = Mutex()
 
     /** 결과 저장 (스코어·득점자·한줄평). done이면 할 일도 끝낸 것으로 */
     fun saveMatchResult(match: Match, home: Int?, away: Int?, scorers: String, review: String, todo: Todo?, done: Boolean) {
@@ -675,6 +668,19 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
 
     fun deleteCategory(category: Category) {
         viewModelScope.launch { dao.deleteCategory(category.id) }
+    }
+
+    // 앱을 열 때 축구 경기 맞추기 (T.0.0.5: 모든 칸이 만들어진 뒤에 돌도록 클래스 맨 끝에 둬요)
+    init {
+        syncTeam()
+        refreshScores()
+        // T.0.0.2: 예전 '축구' 카테고리 이름을 '⚽ 해외축구'로 (경기가 들어 있는 카테고리만)
+        viewModelScope.launch {
+            val withMatch = matchDao.getMatches().first().map { it.todoId }.toSet()
+            if (withMatch.isEmpty()) return@launch
+            val old = dao.getCategories().first().firstOrNull { it.name == OLD_FOOTBALL_CATEGORY } ?: return@launch
+            if (dao.getCategories().first().none { it.name == FOOTBALL_CATEGORY }) dao.updateCategory(old.id, FOOTBALL_CATEGORY, old.colorIndex)
+        }
     }
 }
 
