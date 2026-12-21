@@ -187,10 +187,10 @@ fun StatsScreen(vm: TodoViewModel, modifier: Modifier = Modifier, onOpenDay: (Lo
     LaunchedEffect(period) { periodFlow.value = period }
     val loaded by remember(vm) {
         periodFlow.flatMapLatest { p ->
-            vm.todosIn(p.shift(-1).from, p.to).map { Loaded(p, it) }
+            vm.statsTodosIn(p.shift(-1).from, p.to).map { Loaded(p, it) }
         }
     }.collectAsStateWithLifecycle(initialValue = null)
-    val history by remember(vm, today) { vm.todosIn(today.minusDays(730), today) }
+    val history by remember(vm, today) { vm.statsTodosIn(today.minusDays(730), today) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
 
     val data = loaded
@@ -598,7 +598,7 @@ fun StatsPreview(vm: TodoViewModel, onOpen: () -> Unit) {
     val categories by vm.categories.collectAsStateWithLifecycle()
     val today = remember { LocalDate.now() }
     val period = periodOf(today, false, sundayFirst)
-    val todos by remember(vm, period) { vm.todosIn(period.shift(-1).from, period.to) }
+    val todos by remember(vm, period) { vm.statsTodosIn(period.shift(-1).from, period.to) }
         .collectAsStateWithLifecycle(initialValue = emptyList())
     val stats = remember(todos, categories, period) { statsOf(period, todos, categories) }
     val prev = remember(todos, categories, period) { statsOf(period.shift(-1), todos, categories) }

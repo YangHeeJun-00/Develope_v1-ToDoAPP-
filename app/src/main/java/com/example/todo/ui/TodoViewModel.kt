@@ -79,6 +79,12 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
     /** 불러오기가 겹쳐서 같은 경기가 두 번 들어가지 않게 (init에서 바로 쓰니 맨 위에 둬요) */
     private val syncLock = Mutex()
 
+    /** T.0.0.11: 달성률·연속 달성에서 뺄 경기 할 일 id ('통계에 포함'을 켜면 비어 있어요) */
+    val statsExcluded: StateFlow<Set<Long>> =
+        combine(matchDao.getMatches(), football.countInStats) { list, count ->
+            if (count) emptySet() else list.mapTo(HashSet()) { it.todoId }
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
     private val _selectedDate = MutableStateFlow(LocalDate.now())
     val selectedDate: StateFlow<LocalDate> = _selectedDate.asStateFlow()
 
@@ -100,6 +106,11 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
             if (hide) list.filterNot { it.isDone } else list
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    /** 고른 날 달성률에 셀 할 일 (경기 할 일은 설정에 따라 빠져요) */
+    val dayStatsTodos: StateFlow<List<Todo>> =
+        combine(dayTodos, statsExcluded) { list, ex -> if (ex.isEmpty()) list else list.filterNot { it.id in ex } }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     /** 선택한 날의 하위 할 일: 할 일 id → 목록 */
     val daySubtasks: StateFlow<Map<Long, List<Subtask>>> = _selectedDate
         .flatMapLatest { dao.getSubtasksByDate(it.toEpochDay()) }
@@ -115,8 +126,10 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
     /** 달력에 보이는 달의 달성률 (홈 위쪽 오른쪽 동그라미) */
     val monthProgress: StateFlow<MonthProgress> = _shownMonth
         .flatMapLatest { m ->
-            dao.getTodosBetween(m.atDay(1).toEpochDay(), m.atEndOfMonth().toEpochDay())
-                .map { list -> MonthProgress(m, list.count { it.isDone }, list.size) }
+            combine(dao.getTodosBetween(m.atDay(1).toEpochDay(), m.atEndOfMonth().toEpochDay()), statsExcluded) { all, ex ->
+                val list = if (ex.isEmpty()) all else all.filterNot { it.id in ex }
+                MonthProgress(m, list.count { it.isDone }, list.size)
+            }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MonthProgress(YearMonth.now(), 0, 0))
 
@@ -236,7 +249,19 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
     init {
         // 앱을 켤 때 알람을 다시 걸어 둡니다 (업데이트·강제 종료 뒤에도 울리도록)
         viewModelScope.launch {
-            dao.getTodosWithAlarm(LocalDate.now().toEpochDay()).forEach { Alarms.schedule(app, it) }
+            Alarms.scheduleUpcoming(app)
+        }
+    }
+
+    /**
+     * 실험실 축구 켜고 끄기 (T.0.0.11). 끄면 앞으로 남은 경기 알람을 모두 취소하고, 켜면 다시 걸어요.
+     * 경기 할 일과 기록은 그대로 남아요.
+     */
+    fun setFootballEnabled(on: Boolean) {
+        football.setEnabled(on)
+        viewModelScope.launch {
+            if (on) Alarms.scheduleUpcoming(app)
+            else matchDao.todoIds().forEach { Alarms.cancel(app, it) }
         }
     }
 
@@ -274,6 +299,35 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     /** 루틴을 지우면 같이 지워질 할 일 수 (오늘 포함, 안 끝낸 것만) */
+    /** 곧 끝나는 루틴이 있으면 홈 ☰ 에 작은 점 (0.5.21) */
+    val routineEndingSoon: StateFlow<Boolean> = routines
+        .map { list -> val today = LocalDate.now(); list.any { it.endingSoon(today) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /**
+     * 루틴 +3개월 (0.5.21): 끝나는 날을 3개월 늘리고(3/20 → 6/20), 늘어난 기간의 할 일을 바로 만들어요.
+     * 알람은 앞으로 2주 치만 걸고 나머지는 이어서 걸어요 ([Alarms.schedule]).
+     */
+    fun extendRoutine(routine: Routine) {
+        viewModelScope.launch {
+            val oldEnd = LocalDate.ofEpochDay(routine.endDay)
+            val newEnd = oldEnd.plusMonths(Routine.MAX_MONTHS)
+            val r = routine.copy(endDay = newEnd.toEpochDay())
+            routineDao.setRange(r.id, r.startDay, r.endDay)
+            routineDao.fillRoutine(r, maxOf(oldEnd.plusDays(1), LocalDate.now())).forEach { Alarms.schedule(app, it) }
+        }
+    }
+
+    /** 끝난 루틴 다시 시작 (0.5.21): 오늘부터 3개월 */
+    fun restartRoutine(routine: Routine) {
+        viewModelScope.launch {
+            val today = LocalDate.now()
+            val r = routine.copy(startDay = today.toEpochDay(), endDay = Routine.maxEnd(today).toEpochDay())
+            routineDao.setRange(r.id, r.startDay, r.endDay)
+            routineDao.fillRoutine(r, today).forEach { Alarms.schedule(app, it) }
+        }
+    }
+
     suspend fun routineOpenCount(routine: Routine): Int =
         routineDao.countOpenFrom(routine.id, LocalDate.now().toEpochDay())
 
@@ -548,6 +602,12 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
 
     /** 통계: 기간 안의 모든 할 일 */
     fun todosIn(from: LocalDate, to: LocalDate): Flow<List<Todo>> = dao.getTodosBetween(from.toEpochDay(), to.toEpochDay())
+
+    /** 통계 화면용 할 일: 경기 할 일은 '통계에 포함'을 켰을 때만 들어가요 (T.0.0.11) */
+    fun statsTodosIn(from: LocalDate, to: LocalDate): Flow<List<Todo>> =
+        combine(dao.getTodosBetween(from.toEpochDay(), to.toEpochDay()), statsExcluded) { list, ex ->
+            if (ex.isEmpty()) list else list.filterNot { it.id in ex }
+        }
 
     /** 캘린더에 보일 것: 설정에 따라 홈 할 일 그대로, 또는 캘린더 전용 일정만 */
     fun calendarItems(from: LocalDate, to: LocalDate): Flow<List<Todo>> =

@@ -93,6 +93,10 @@ interface MatchDao {
     @Query("UPDATE matches SET homeScore = :home, awayScore = :away WHERE id = :id")
     suspend fun setScore(id: Long, home: Int, away: Int)
 
+    /** 경기와 짝인 할 일 id 전부 (통계·리마인더에서 뺄 때, 알람 다시 걸 때) */
+    @Query("SELECT todoId FROM matches")
+    suspend fun todoIds(): List<Long>
+
     @Query("DELETE FROM matches WHERE todoId = :todoId")
     suspend fun deleteByTodo(todoId: Long)
 }
@@ -196,7 +200,7 @@ object EplNames {
 
 /**
  * 축구 설정: 응원팀(API id·이름)과 football-data.org API 키.
- * API 키는 백업·클라우드에 올라가지 않도록 설정(settings.xml)과 다른 파일에 둬요.
+ * API 키는 백업 ZIP·계정·안드로이드 자동 백업 어디에도 올라가지 않도록 football_secret.xml에 따로 둬요.
  */
 class FootballPrefs private constructor(context: Context) {
     private val prefs = context.getSharedPreferences("football", Context.MODE_PRIVATE)
@@ -210,7 +214,31 @@ class FootballPrefs private constructor(context: Context) {
         prefs.edit().putBoolean(KEY_ENABLED, on).apply()
     }
 
-    private val _apiKey = MutableStateFlow(prefs.getString(KEY_API, "") ?: "")
+    /**
+     * T.0.0.11: 경기 할 일을 달성률·연속 달성·리마인더에 셀지 (기본: 안 셈).
+     * 꺼 두면 경기는 목록·달력에는 그대로 보이고, 숫자 계산에서만 빠져요.
+     */
+    private val _countInStats = MutableStateFlow(prefs.getBoolean(KEY_STATS, false))
+    val countInStats: StateFlow<Boolean> = _countInStats.asStateFlow()
+
+    fun setCountInStats(on: Boolean) {
+        _countInStats.value = on
+        prefs.edit().putBoolean(KEY_STATS, on).apply()
+    }
+
+    /**
+     * T.0.0.11: API 키는 따로 떼어 둔 파일(football_secret.xml)에 둬요.
+     * 이 파일은 안드로이드 자동 백업(구글 드라이브)과 기기 간 이전에서도 빠져요 (res/xml 백업 규칙).
+     * 예전 버전에서 football.xml에 넣어 둔 키는 처음 열 때 옮기고 지워요.
+     */
+    private val secret = context.getSharedPreferences("football_secret", Context.MODE_PRIVATE).also { sp ->
+        prefs.getString(KEY_API, null)?.let { old ->
+            if (sp.getString(KEY_API, null).isNullOrEmpty()) sp.edit().putString(KEY_API, old).apply()
+            prefs.edit().remove(KEY_API).apply()
+        }
+    }
+
+    private val _apiKey = MutableStateFlow(secret.getString(KEY_API, "") ?: "")
     val apiKey: StateFlow<String> = _apiKey.asStateFlow()
 
     private val _teamId = MutableStateFlow(prefs.getLong(KEY_TEAM, 0L).takeIf { it != 0L })
@@ -221,7 +249,7 @@ class FootballPrefs private constructor(context: Context) {
 
     fun setApiKey(key: String) {
         _apiKey.value = key.trim()
-        prefs.edit().putString(KEY_API, key.trim()).apply()
+        secret.edit().putString(KEY_API, key.trim()).apply()
     }
 
     fun setTeam(id: Long, name: String) {
@@ -233,6 +261,7 @@ class FootballPrefs private constructor(context: Context) {
     companion object {
         private const val KEY_ENABLED = "lab_enabled"
         private const val KEY_API = "api_key"
+        private const val KEY_STATS = "count_in_stats"
         private const val KEY_TEAM = "team_id"
         private const val KEY_TEAM_NAME = "team_name"
 

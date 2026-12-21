@@ -26,6 +26,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -40,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -285,7 +288,30 @@ fun FootballSettingsSheet(vm: TodoViewModel, onDismiss: () -> Unit) {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var picked by remember { mutableStateOf<String?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    var checkResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    val countInStats by vm.football.countInStats.collectAsStateWithLifecycle()
+    val uri = LocalUriHandler.current
     val scope = rememberCoroutineScope()
+    // T.0.0.11: 키가 맞는지만 확인 (저장은 하지 않아요). 팀 목록을 한 번 불러 보는 걸로 확인해요
+    val check = {
+        checking = true
+        checkResult = null
+        scope.launch {
+            checkResult = runCatching { FootballApi.teams(key.trim()) }.fold(
+                onSuccess = { true to "연결됐어요. EPL ${it.size}개 팀을 받을 수 있어요." },
+                onFailure = { e ->
+                    false to when (e) {
+                        is java.io.IOException ->
+                            "인터넷에 연결되지 않았어요. 연결을 확인하고 다시 해 주세요"
+                        else -> e.message ?: "연결하지 못했어요"
+                    }
+                },
+            )
+            checking = false
+        }
+        Unit
+    }
     val load = {
         vm.football.setApiKey(key)
         loading = true
@@ -325,7 +351,19 @@ fun FootballSettingsSheet(vm: TodoViewModel, onDismiss: () -> Unit) {
                 modifier = fieldModifier,
             )
             Spacer(Modifier.height(6.dp))
-            Text("키는 이 폰에만 저장되고 백업·계정에는 올라가지 않아요.", fontSize = 12.sp, color = A.Sub)
+            Text("키는 이 폰에만 저장되고 백업·계정·구글 드라이브 자동 백업에는 올라가지 않아요.", fontSize = 12.sp, color = A.Sub)
+            Spacer(Modifier.height(10.dp))
+            // T.0.0.11: 키 받는 곳 안내 + 연결 확인
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                SmallChip("무료 키 받기 ↗", Modifier.weight(1f)) { runCatching { uri.openUri(KEY_SIGNUP_URL) } }
+                SmallChip(if (checking) "확인 중…" else "연결 확인", Modifier.weight(1f), enabled = key.isNotBlank() && !checking) { check() }
+            }
+            checkResult?.let { (ok, msg) ->
+                Spacer(Modifier.height(6.dp))
+                Text(msg, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (ok) A.Primary else DangerRed)
+            }
+            Spacer(Modifier.height(6.dp))
+            Text("football-data.org에 이메일로 가입하면 키가 메일로 와요. 받은 키를 위 칸에 붙여 넣어 주세요.", fontSize = 12.sp, color = A.Sub)
             Spacer(Modifier.height(12.dp))
             MainButton(if (loading) "불러오는 중…" else "저장하고 팀 불러오기", enabled = key.isNotBlank() && !loading) { load() }
             error?.let {
@@ -371,7 +409,55 @@ fun FootballSettingsSheet(vm: TodoViewModel, onDismiss: () -> Unit) {
                     }
                 }
             }
+            // T.0.0.11: 경기 할 일을 달성률·연속 달성·리마인더에 셀지 (기본: 안 셈)
+            Label("통계")
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(A.Bg).padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("통계에 포함", fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = A.Text)
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        if (countInStats) "경기도 달성률·연속 달성·리마인더에 세요."
+                        else "경기는 목록과 달력에만 보이고, 달성률·연속 달성·리마인더에는 세지 않아요.",
+                        fontSize = 12.sp,
+                        color = A.Sub,
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Switch(
+                    checked = countInStats,
+                    onCheckedChange = vm.football::setCountInStats,
+                    colors = SwitchDefaults.colors(
+                        checkedTrackColor = A.Primary,
+                        checkedThumbColor = Color.White,
+                        uncheckedTrackColor = A.Divider,
+                        uncheckedThumbColor = Color.White,
+                        uncheckedBorderColor = Color.Transparent,
+                    ),
+                )
+            }
         }
+    }
+}
+
+/** football-data.org 무료 키 받는 곳 */
+private const val KEY_SIGNUP_URL = "https://www.football-data.org/client/register"
+
+/** 축구 설정의 작은 버튼 (키 받기, 연결 확인) */
+@Composable
+private fun SmallChip(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .heightIn(min = 40.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(A.LightBlue)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+    ) {
+        Text(text, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = if (enabled) A.Primary else A.Sub, maxLines = 1)
     }
 }
 

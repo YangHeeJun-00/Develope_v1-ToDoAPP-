@@ -28,6 +28,15 @@ data class Routine(
     /** 마지막 날 (포함) */
     val endDay: Long = LocalDate.now().plusMonths(1).toEpochDay(),
 ) {
+    /** 마지막 날이 지났는지 */
+    fun endedBy(today: LocalDate): Boolean = endDay < today.toEpochDay()
+
+    /** 끝나기까지 남은 날 (오늘이 마지막 날이면 0). 끝났으면 음수 */
+    fun daysLeft(today: LocalDate): Long = endDay - today.toEpochDay()
+
+    /** 끝나기 7일 안쪽 (아직 안 끝남) */
+    fun endingSoon(today: LocalDate): Boolean = daysLeft(today) in 0..SOON_DAYS
+
     fun runsOn(date: LocalDate): Boolean =
         date.toEpochDay() in startDay..endDay && (days shr (date.dayOfWeek.value - 1)) and 1 == 1
 
@@ -39,6 +48,9 @@ data class Routine(
         /** 기간은 시작일부터 최대 3개월까지 */
         const val MAX_MONTHS = 3L
         fun maxEnd(start: LocalDate): LocalDate = start.plusMonths(MAX_MONTHS).minusDays(1)
+
+        /** 끝나기 며칠 전부터 '+3개월' 버튼과 ☰ 점을 보여 줄지 */
+        const val SOON_DAYS = 7L
     }
 }
 
@@ -59,6 +71,10 @@ interface RoutineDao {
 
     @Query("DELETE FROM routines WHERE id = :id")
     suspend fun deleteRoutineRow(id: Long)
+
+    /** 기간 바꾸기 (+3개월 늘리기, 끝난 루틴 다시 시작) */
+    @Query("UPDATE routines SET startDay = :startDay, endDay = :endDay WHERE id = :id")
+    suspend fun setRange(id: Long, startDay: Long, endDay: Long)
 
     @Query("DELETE FROM routine_log WHERE routineId = :id")
     suspend fun deleteLogs(id: Long)

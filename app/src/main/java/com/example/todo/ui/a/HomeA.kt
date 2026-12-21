@@ -140,6 +140,8 @@ private val TWO_PANE_MIN_WIDTH = 600.dp
 fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) {
     val selectedDate by vm.selectedDate.collectAsStateWithLifecycle()
     val dayTodos by vm.dayTodos.collectAsStateWithLifecycle()
+    val dayStatsTodos by vm.dayStatsTodos.collectAsStateWithLifecycle()
+    val routineAlert by vm.routineEndingSoon.collectAsStateWithLifecycle()
     val visible by vm.visibleTodos.collectAsStateWithLifecycle()
     val shownMonth by vm.shownMonth.collectAsStateWithLifecycle()
     val monthTodos by vm.monthTodos.collectAsStateWithLifecycle()
@@ -563,7 +565,7 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                             .verticalScroll(rememberScrollState())
                             .padding(bottom = 20.dp),
                     ) {
-                        HeaderA(today, selectedDate, dayTodos, monthProgress, name, intro, onProfile = { profileOpen = true }, onRoutineAdd = { routineAddOpen = true }, onRoutineList = { routineListOpen = true }, onFootball = if (footballOn) ({ matchAddOpen = true }) else null)
+                        HeaderA(today, selectedDate, dayStatsTodos, monthProgress, name, intro, onProfile = { profileOpen = true }, onRoutineAdd = { routineAddOpen = true }, onRoutineList = { routineListOpen = true }, onFootball = if (footballOn) ({ matchAddOpen = true }) else null, routineAlert = routineAlert)
                         calendarCard()
                     }
                     VerticalDivider(color = A.Divider)
@@ -594,7 +596,7 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                         contentPadding = PaddingValues(bottom = 188.dp),
                     ) {
                         item(key = "header") {
-                            HeaderA(today, selectedDate, dayTodos, monthProgress, name, intro, onProfile = { profileOpen = true }, onRoutineAdd = { routineAddOpen = true }, onRoutineList = { routineListOpen = true }, onFootball = if (footballOn) ({ matchAddOpen = true }) else null)
+                            HeaderA(today, selectedDate, dayStatsTodos, monthProgress, name, intro, onProfile = { profileOpen = true }, onRoutineAdd = { routineAddOpen = true }, onRoutineList = { routineListOpen = true }, onFootball = if (footballOn) ({ matchAddOpen = true }) else null, routineAlert = routineAlert)
                         }
                         item(key = "calendar") { calendarCard() }
                         todoItems()
@@ -691,6 +693,7 @@ private fun HeaderA(
     onRoutineAdd: () -> Unit,
     onRoutineList: () -> Unit,
     onFootball: (() -> Unit)?,
+    routineAlert: Boolean = false,
 ) {
     Column(
         Modifier
@@ -707,7 +710,7 @@ private fun HeaderA(
             .padding(end = 8.dp),
     ) {
         Spacer(Modifier.weight(1f))
-        RoutineMenuButton(onAdd = onRoutineAdd, onList = onRoutineList, onFootball = onFootball)
+        RoutineMenuButton(onAdd = onRoutineAdd, onList = onRoutineList, onFootball = onFootball, alert = routineAlert)
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,

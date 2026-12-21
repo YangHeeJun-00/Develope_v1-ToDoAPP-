@@ -45,6 +45,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
@@ -91,7 +92,7 @@ internal fun routineDaysText(days: Int): String = when (days) {
 
 /** 홈 머리 맨 위 오른쪽 ☰ : 누르면 루틴 추가 / 루틴 목록 / EPL 경기 추가 */
 @Composable
-internal fun RoutineMenuButton(onAdd: () -> Unit, onList: () -> Unit, onFootball: (() -> Unit)? = null) {
+internal fun RoutineMenuButton(onAdd: () -> Unit, onList: () -> Unit, onFootball: (() -> Unit)? = null, alert: Boolean = false) {
     var open by remember { mutableStateOf(false) }
     Box {
         Box(
@@ -100,13 +101,24 @@ internal fun RoutineMenuButton(onAdd: () -> Unit, onList: () -> Unit, onFootball
                 .size(36.dp)
                 .clip(CircleShape)
                 .clickable { open = true }
-                .semantics { contentDescription = "메뉴: 루틴 추가" },
+                .semantics { contentDescription = if (alert) "메뉴: 루틴 추가, 곧 끝나는 루틴이 있어요" else "메뉴: 루틴 추가" },
         ) {
             Canvas(Modifier.size(20.dp)) {
                 val sw = 2.2.dp.toPx()
                 listOf(0.25f, 0.5f, 0.75f).forEach { f ->
                     drawLine(Color.White, Offset(size.width * 0.1f, size.height * f), Offset(size.width * 0.9f, size.height * f), sw, StrokeCap.Round)
                 }
+            }
+            // 곧 끝나는 루틴이 있으면 오른쪽 위에 작은 주황 점
+            if (alert) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 6.dp, end = 5.dp)
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(RoutineSoon),
+                )
             }
         }
         DropdownMenu(
@@ -143,7 +155,7 @@ internal fun RoutineMenuButton(onAdd: () -> Unit, onList: () -> Unit, onFootball
                 text = {
                     Column(Modifier.padding(vertical = 4.dp)) {
                         Text("루틴 목록", fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = A.Text)
-                        Text("만든 루틴을 보고 지워요", fontSize = 12.sp, color = A.Sub)
+                        Text(if (alert) "곧 끝나는 루틴이 있어요" else "만든 루틴을 보고 지워요", fontSize = 12.sp, color = if (alert) RoutineSoon else A.Sub)
                     }
                 },
                 onClick = {
@@ -459,7 +471,10 @@ private fun RoutineDatePicker(
     )
 }
 
-/** 루틴 목록 시트: 만든 루틴과 지우기 (지난 할 일·끝낸 할 일은 남아요) */
+/** 곧 끝나는 루틴 표시 색 (주황) */
+private val RoutineSoon = Color(0xFFF08A24)
+
+/** 루틴 목록 시트: 만든 루틴, 끝나는 날, +3개월 / 다시 시작, 지우기 (지난 할 일·끝낸 할 일은 남아요) */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun RoutineListSheet(
@@ -505,20 +520,55 @@ internal fun RoutineListSheet(
             if (routines.isEmpty()) {
                 Text("아직 루틴이 없어요", fontSize = 15.sp, color = A.Sub, modifier = Modifier.padding(vertical = 16.dp))
             }
+            val today = remember { LocalDate.now() }
             routines.forEachIndexed { i, r ->
                 if (i > 0) HorizontalDivider(color = A.Divider)
                 val (fg, _) = A.cat(categories.firstOrNull { it.id == r.categoryId }?.colorIndex)
+                val ended = r.endedBy(today)
+                val soon = r.endingSoon(today)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp).alpha(if (ended) 0.55f else 1f),
                 ) {
                     Box(Modifier.size(10.dp).clip(CircleShape).background(fg))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f).padding(vertical = 8.dp)) {
                         Text(r.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = A.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val time = r.alarmMinute?.let { " · %02d:%02d".format(it / 60, it % 60) }.orEmpty()
-                        val period = " · ${LocalDate.ofEpochDay(r.startDay).let { "${it.monthValue}/${it.dayOfMonth}" }}~${LocalDate.ofEpochDay(r.endDay).let { "${it.monthValue}/${it.dayOfMonth}" }}"
-                        Text(routineDaysText(r.days) + time + period, fontSize = 13.sp, color = A.Sub)
+                        Text(routineDaysText(r.days) + time, fontSize = 13.sp, color = A.Sub)
+                        // 끝나는 날: "3월 20일까지" / 7일 안쪽이면 주황 "5일 남음" / 지났으면 "끝남"
+                        val end = LocalDate.ofEpochDay(r.endDay)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                if (ended) "${end.monthValue}월 ${end.dayOfMonth}일에 끝남" else "${end.monthValue}월 ${end.dayOfMonth}일까지",
+                                fontSize = 13.sp,
+                                color = A.Sub,
+                            )
+                            if (soon) {
+                                val left = r.daysLeft(today)
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    if (left == 0L) "오늘 끝남" else "${left}일 남음",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = RoutineSoon,
+                                )
+                            }
+                        }
+                    }
+                    if (soon || ended) {
+                        Text(
+                            if (ended) "다시 시작" else "+3개월",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (ended) A.Primary else RoutineSoon,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .background(if (ended) A.LightBlue else RoutineSoon.copy(alpha = 0.14f))
+                                .clickable { if (ended) vm.restartRoutine(r) else vm.extendRoutine(r) }
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                                .semantics { contentDescription = if (ended) "${r.title} 루틴 오늘부터 3개월 다시 시작" else "${r.title} 루틴 3개월 늘리기" },
+                        )
                     }
                     Box(
                         contentAlignment = Alignment.Center,

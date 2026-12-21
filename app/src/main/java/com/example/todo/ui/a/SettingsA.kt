@@ -970,7 +970,7 @@ private fun LabA(vm: TodoViewModel, modifier: Modifier, onBack: () -> Unit) {
                 else -> false
             }
             val setOn: (Boolean) -> Unit = when (f.key) {
-                "football" -> vm.football::setEnabled
+                "football" -> vm::setFootballEnabled
                 else -> { _ -> }
             }
             Spacer(Modifier.height(16.dp))

@@ -73,8 +73,8 @@ android {
         applicationId = "com.example.todo"
         minSdk = 26          // java.time(LocalDate)을 그대로 쓰기 위해 26 이상
         targetSdk = 36
-        versionCode = 42
-        versionName = "0.5.18-T.0.0.10"
+        versionCode = 43
+        versionName = "0.5.21-T.0.0.11"
         buildConfigField("String", "FEEDBACK_EMAIL", "\"$feedbackEmail\"")
         resValue("string", "app_name", "할 일")
         listOf("API_KEY", "APP_ID", "PROJECT_ID", "WEB_CLIENT_ID").forEach { k ->

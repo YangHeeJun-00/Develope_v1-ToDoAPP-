@@ -100,8 +100,11 @@ object Reminders {
         }
         ensureChannel(context)
         val today = LocalDate.now().toEpochDay()
-        val left = TodoDatabase.get(context).todoDao().getTodosByDate(today).first()
-            .filter { !it.isDone }
+        val db = TodoDatabase.get(context)
+        // T.0.0.11: 경기 할 일은 '통계에 포함'을 켰을 때만 남은 할 일로 세요
+        val skip = if (FootballPrefs.get(context).countInStats.value) emptySet() else db.matchDao().todoIds().toSet()
+        val left = db.todoDao().getTodosByDate(today).first()
+            .filter { !it.isDone && it.id !in skip }
             .sortedBy { it.position }
         val title = if (left.isEmpty()) "오늘 할 일을 모두 끝냈어요 🎉" else "오늘 남은 할 일 ${left.size}개"
         val text = if (left.isEmpty()) {

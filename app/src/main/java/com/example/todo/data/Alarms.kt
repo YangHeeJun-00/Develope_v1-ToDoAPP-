@@ -66,10 +66,18 @@ object Alarms {
         }
     }
 
+    /** T.0.0.11: 실험실에서 축구를 껐으면 경기 할 일 알람은 걸지도, 울리지도 않아요 (켜면 다시 걸어요) */
+    suspend fun mutedIds(context: Context): Set<Long> =
+        if (FootballPrefs.get(context).enabled.value) emptySet()
+        else TodoDatabase.get(context).matchDao().todoIds().toHashSet()
+
     /** 오늘부터 알람이 있는 할 일의 알람을 다시 걸어요 (먼 날은 [schedule]이 건너뛰어요) */
     suspend fun scheduleUpcoming(context: Context) {
         val today = LocalDate.now().toEpochDay()
-        TodoDatabase.get(context).todoDao().getTodosWithAlarm(today).forEach { runCatching { schedule(context, it) } }
+        val muted = mutedIds(context)
+        TodoDatabase.get(context).todoDao().getTodosWithAlarm(today).forEach {
+            runCatching { if (it.id in muted) cancel(context, it.id) else schedule(context, it) }
+        }
     }
 
     fun cancel(context: Context, todoId: Long) {
@@ -122,7 +130,7 @@ object Alarms {
             CoroutineScope(Dispatchers.IO).launch {
                 try {
                     val todo = TodoDatabase.get(context).todoDao().getTodo(id)
-                    if (todo != null && !todo.isDone && todo.alarmMinute != null) notify(context, todo)
+                    if (todo != null && !todo.isDone && todo.alarmMinute != null && todo.id !in mutedIds(context)) notify(context, todo)
                     runCatching { scheduleUpcoming(context) }
                 } finally {
                     result.finish()
