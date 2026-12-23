@@ -105,6 +105,8 @@ fun CalendarA(vm: TodoViewModel, modifier: Modifier = Modifier) {
     val dayTodos by vm.calendarDayTodos.collectAsStateWithLifecycle()
     val subtasks by vm.daySubtasks.collectAsStateWithLifecycle()
     val sundayFirst by vm.settings.weekStartsSunday.collectAsStateWithLifecycle()
+    // 0.5.23: 할 일 목록을 같이 보여 주면 일정(채운 색 막대)과 할 일(흰 카드 + 체크)을 모양으로 나눠요
+    val mixed by vm.settings.calendarShowsTodos.collectAsStateWithLifecycle()
     var optionsId by rememberSaveable { mutableStateOf<Long?>(null) }
     var detailId by rememberSaveable { mutableStateOf<Long?>(null) }
     // 시간 칸을 눌러 추가: 날짜(epochDay)와 시(0~23)
@@ -120,12 +122,15 @@ fun CalendarA(vm: TodoViewModel, modifier: Modifier = Modifier) {
     }
 
     // 화면이 넓으면(폴드를 펼친 화면, 태블릿) 일주일, 좁으면 하루
-    BoxWithConstraints(modifier.fillMaxSize().background(A.Bg)) {
-        if (maxWidth >= WEEK_MIN_WIDTH) {
-            WeekPager(vm, selected, categories, sundayFirst, onOpen, onAddAt)
-        } else {
-            DayPager(vm, selected, categories, onOpen, onAddAt)
+    Column(modifier.fillMaxSize().background(A.Bg)) {
+        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            if (maxWidth >= WEEK_MIN_WIDTH) {
+                WeekPager(vm, selected, categories, sundayFirst, mixed, onOpen, onAddAt)
+            } else {
+                DayPager(vm, selected, categories, mixed, onOpen, onAddAt)
+            }
         }
+        if (mixed) MixedLegend()
     }
 
     val options = dayTodos.firstOrNull { it.id == optionsId }
@@ -215,6 +220,7 @@ private fun DayPager(
     vm: TodoViewModel,
     selected: LocalDate,
     categories: List<Category>,
+    mixed: Boolean,
     onOpen: (LocalDate, Todo) -> Unit,
     onAddAt: (LocalDate, Int) -> Unit,
 ) {
@@ -262,6 +268,7 @@ private fun DayPager(
                 today = today,
                 todos = todos.sortedWith(compareBy<Todo>({ it.alarmMinute ?: -1 }, { it.position })),
                 categories = categories,
+                mixed = mixed,
                 onToggle = vm::toggleDone,
                 onOpen = { t -> onOpen(date, t) },
                 onAddAt = { hour -> onAddAt(date, hour) },
@@ -277,6 +284,7 @@ private fun WeekPager(
     selected: LocalDate,
     categories: List<Category>,
     sundayFirst: Boolean,
+    mixed: Boolean,
     onOpen: (LocalDate, Todo) -> Unit,
     onAddAt: (LocalDate, Int) -> Unit,
 ) {
@@ -338,6 +346,7 @@ private fun WeekPager(
                 selected = selected,
                 byDay = byDay,
                 categories = categories,
+                mixed = mixed,
                 onPick = vm::selectDate,
                 onToggle = vm::toggleDone,
                 onOpen = onOpen,
@@ -355,6 +364,7 @@ private fun WeekGrid(
     selected: LocalDate,
     byDay: Map<LocalDate, List<Todo>>,
     categories: List<Category>,
+    mixed: Boolean,
     onPick: (LocalDate) -> Unit,
     onToggle: (Todo) -> Unit,
     onOpen: (LocalDate, Todo) -> Unit,
@@ -434,18 +444,23 @@ private fun WeekGrid(
                     ) {
                         untimed.forEach { t ->
                             val (fg, bg) = colorOf(t)
+                            val look = itemLook(t, fg, bg, mixed)
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(bg)
+                                    .background(look.bg)
+                                    .border(1.dp, look.border, RoundedCornerShape(8.dp))
                                     .clickable { onOpen(d, t) }
-                                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                                    .padding(horizontal = 4.dp, vertical = 4.dp)
+                                    .semantics { contentDescription = look.spoken(t) },
                             ) {
-                                CheckDot(t.isDone, fg, 14.dp) { onToggle(t) }
-                                Spacer(Modifier.width(4.dp))
-                                Text(t.title, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = A.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                if (look.check) {
+                                    CheckDot(t.isDone, fg, 14.dp) { onToggle(t) }
+                                    Spacer(Modifier.width(4.dp))
+                                }
+                                Text(t.title, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = look.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -497,6 +512,7 @@ private fun WeekGrid(
                         layoutSlots(timed).forEach { (t, col, cols) ->
                             val minute = t.alarmMinute ?: 0
                             val (fg, bg) = colorOf(t)
+                            val look = itemLook(t, fg, bg, mixed)
                             val w = (lane - 2.dp * (cols - 1)) / cols
                             Column(
                                 modifier = Modifier
@@ -504,17 +520,20 @@ private fun WeekGrid(
                                     .width(w)
                                     .height(HOUR_HEIGHT * (t.spanMinutes() / 60f) - 2.dp)
                                     .clip(RoundedCornerShape(8.dp))
-                                    .background(bg)
-                                    .border(1.dp, fg.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
+                                    .background(look.bg)
+                                    .border(1.dp, if (mixed) look.border else fg.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
                                     .clickable { onOpen(d, t) }
-                                    .padding(horizontal = 4.dp, vertical = 3.dp),
+                                    .padding(horizontal = 4.dp, vertical = 3.dp)
+                                    .semantics { contentDescription = look.spoken(t) },
                             ) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    CheckDot(t.isDone, fg, 14.dp) { onToggle(t) }
-                                    Spacer(Modifier.width(3.dp))
-                                    Text(t.timeText().orEmpty(), fontSize = 10.sp, color = fg, maxLines = 1)
+                                    if (look.check) {
+                                        CheckDot(t.isDone, fg, 14.dp) { onToggle(t) }
+                                        Spacer(Modifier.width(3.dp))
+                                    }
+                                    Text(t.timeText().orEmpty(), fontSize = 10.sp, color = look.sub, maxLines = 1)
                                 }
-                                Text(t.title, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = A.Text, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 13.sp)
+                                Text(t.title, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = look.text, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 13.sp)
                             }
                         }
                         if (d == today) {
@@ -553,6 +572,7 @@ private fun DayTimeline(
     today: LocalDate,
     todos: List<Todo>,
     categories: List<Category>,
+    mixed: Boolean,
     onToggle: (Todo) -> Unit,
     onOpen: (Todo) -> Unit,
     onAddAt: (Int) -> Unit,
@@ -583,8 +603,10 @@ private fun DayTimeline(
                 Spacer(Modifier.width(6.dp))
                 Text("${untimed.size}", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = A.Primary)
                 Spacer(Modifier.weight(1f))
-                val done = todos.count { it.isDone }
-                if (todos.isNotEmpty()) Text("완료 $done/${todos.size}", fontSize = 12.sp, color = A.Sub)
+                // 같이 보여 줄 때 일정은 체크가 없으니 완료 수에서 빼요
+                val countable = if (mixed) todos.filterNot { it.calendarOnly } else todos
+                val done = countable.count { it.isDone }
+                if (countable.isNotEmpty()) Text("완료 $done/${countable.size}", fontSize = 12.sp, color = A.Sub)
             }
             Spacer(Modifier.height(8.dp))
             if (untimed.isEmpty()) {
@@ -596,17 +618,22 @@ private fun DayTimeline(
                 ) {
                     untimed.forEach { t ->
                         val (fg, bg) = colorOf(t)
+                        val look = itemLook(t, fg, bg, mixed)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(bg)
+                                .background(look.bg)
+                                .border(1.5.dp, look.border, RoundedCornerShape(12.dp))
                                 .clickable { onOpen(t) }
-                                .padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+                                .padding(start = if (look.check) 6.dp else 12.dp, end = 12.dp, top = 6.dp, bottom = 6.dp)
+                                .semantics { contentDescription = look.spoken(t) },
                         ) {
-                            CheckDot(t.isDone, fg, 20.dp) { onToggle(t) }
-                            Spacer(Modifier.width(6.dp))
-                            Text(t.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = A.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            if (look.check) {
+                                CheckDot(t.isDone, fg, 20.dp) { onToggle(t) }
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text(t.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = look.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -659,6 +686,7 @@ private fun DayTimeline(
             layoutSlots(timed).forEach { (t, col, cols) ->
                 val minute = t.alarmMinute ?: 0
                 val (fg, bg) = colorOf(t)
+                val look = itemLook(t, fg, bg, mixed)
                 val w = (lane - 4.dp * (cols - 1)) / cols
                 Row(
                     verticalAlignment = Alignment.Top,
@@ -667,18 +695,23 @@ private fun DayTimeline(
                         .width(w)
                         .height(HOUR_HEIGHT * (t.spanMinutes() / 60f) - 2.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(bg)
+                        .background(look.bg)
+                        .border(1.5.dp, look.border, RoundedCornerShape(10.dp))
                         .clickable { onOpen(t) }
-                        .padding(6.dp),
+                        .padding(6.dp)
+                        .semantics { contentDescription = look.spoken(t) },
                 ) {
-                    Box(Modifier.width(3.dp).height(HOUR_HEIGHT * (t.spanMinutes() / 60f) - 14.dp).clip(CircleShape).background(fg))
-                    Spacer(Modifier.width(6.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(t.title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = A.Text, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        // 소요 시간이 있으면 "09:00~10:30"
-                        Text(t.timeText().orEmpty(), fontSize = 11.sp, color = fg)
+                    // 일정(채운 막대)은 왼쪽 띠 없이, 할 일은 카테고리 색 띠
+                    if (!(mixed && t.calendarOnly)) {
+                        Box(Modifier.width(3.dp).height(HOUR_HEIGHT * (t.spanMinutes() / 60f) - 14.dp).clip(CircleShape).background(fg))
+                        Spacer(Modifier.width(6.dp))
                     }
-                    CheckDot(t.isDone, fg, 18.dp) { onToggle(t) }
+                    Column(Modifier.weight(1f)) {
+                        Text(t.title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = look.text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        // 소요 시간이 있으면 "09:00~10:30"
+                        Text(t.timeText().orEmpty(), fontSize = 11.sp, color = look.sub)
+                    }
+                    if (look.check) CheckDot(t.isDone, fg, 18.dp) { onToggle(t) }
                 }
             }
             // 오늘이면 지금 시각에 빨간 줄
@@ -702,6 +735,41 @@ private fun DayTimeline(
             }
         }
         Spacer(Modifier.height(24.dp))
+    }
+}
+
+/**
+ * 캘린더 칸 하나의 모양 (0.5.23).
+ * 할 일 목록을 같이 보여 줄 때(mixed): 캘린더 전용 일정 = 카테고리 색으로 채운 막대(체크 없음),
+ * 홈 할 일 = 흰 카드 + 테두리 + 체크 동그라미. 일정만 보여 줄 때는 예전 모양 그대로예요.
+ */
+private class ItemLook(val bg: Color, val border: Color, val text: Color, val sub: Color, val check: Boolean, val kind: String?) {
+    fun spoken(t: Todo): String = listOfNotNull(kind, t.title, t.timeText(), if (check && t.isDone) "끝냄" else null).joinToString(", ")
+}
+
+private fun itemLook(t: Todo, fg: Color, bg: Color, mixed: Boolean): ItemLook = when {
+    !mixed -> ItemLook(bg, Color.Transparent, A.Text, fg, true, null)
+    t.calendarOnly -> ItemLook(fg, Color.Transparent, Color.White, Color.White.copy(alpha = 0.85f), false, "일정")
+    else -> ItemLook(A.Card, A.Divider, A.Text, fg, true, "할 일")
+}
+
+/** 할 일과 일정을 같이 보여 줄 때 아래에 뜨는 안내: ■ 일정 · ○ 할 일 */
+@Composable
+private fun MixedLegend() {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(A.Card)
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+    ) {
+        Box(Modifier.size(width = 14.dp, height = 10.dp).clip(RoundedCornerShape(3.dp)).background(A.Primary))
+        Spacer(Modifier.width(6.dp))
+        Text("색 막대 = 일정", fontSize = 12.sp, color = A.Sub)
+        Spacer(Modifier.width(16.dp))
+        Box(Modifier.size(12.dp).clip(CircleShape).border(2.dp, A.Sub, CircleShape))
+        Spacer(Modifier.width(6.dp))
+        Text("체크 카드 = 할 일", fontSize = 12.sp, color = A.Sub)
     }
 }
 

@@ -609,11 +609,15 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
             if (ex.isEmpty()) list else list.filterNot { it.id in ex }
         }
 
-    /** 캘린더에 보일 것: 설정에 따라 홈 할 일 그대로, 또는 캘린더 전용 일정만 */
+    /** 캘린더에 보일 것: 설정에 따라 홈 할 일 + 캘린더 전용 일정, 또는 캘린더 전용 일정만 */
     fun calendarItems(from: LocalDate, to: LocalDate): Flow<List<Todo>> =
         settings.calendarShowsTodos.flatMapLatest { shared ->
             if (shared) {
-                dao.getTodosBetween(from.toEpochDay(), to.toEpochDay())
+                // 0.5.23: 할 일과 캘린더 전용 일정을 같이 보여 줘요 (모양으로 구분)
+                combine(
+                    dao.getTodosBetween(from.toEpochDay(), to.toEpochDay()),
+                    dao.getCalendarItemsBetween(from.toEpochDay(), to.toEpochDay()),
+                ) { todos, events -> todos + events }
             } else {
                 dao.getCalendarItemsBetween(from.toEpochDay(), to.toEpochDay())
             }
