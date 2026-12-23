@@ -92,7 +92,14 @@ internal fun routineDaysText(days: Int): String = when (days) {
 
 /** 홈 머리 맨 위 오른쪽 ☰ : 누르면 루틴 추가 / 루틴 목록 / EPL 경기 추가 */
 @Composable
-internal fun RoutineMenuButton(onAdd: () -> Unit, onList: () -> Unit, onFootball: (() -> Unit)? = null, alert: Boolean = false) {
+internal fun RoutineMenuButton(
+    onAdd: () -> Unit,
+    onList: () -> Unit,
+    onFootball: (() -> Unit)? = null,
+    alert: Boolean = false,
+    onArchive: (() -> Unit)? = null,
+    archiveCount: Int = 0,
+) {
     var open by remember { mutableStateOf(false) }
     Box {
         Box(
@@ -101,7 +108,7 @@ internal fun RoutineMenuButton(onAdd: () -> Unit, onList: () -> Unit, onFootball
                 .size(36.dp)
                 .clip(CircleShape)
                 .clickable { open = true }
-                .semantics { contentDescription = if (alert) "메뉴: 루틴 추가, 곧 끝나는 루틴이 있어요" else "메뉴: 루틴 추가" },
+                .semantics { contentDescription = if (alert) "메뉴: 루틴, 보관함, 곧 끝나는 루틴이 있어요" else "메뉴: 루틴, 보관함" },
         ) {
             Canvas(Modifier.size(20.dp)) {
                 val sw = 2.2.dp.toPx()
@@ -163,6 +170,32 @@ internal fun RoutineMenuButton(onAdd: () -> Unit, onList: () -> Unit, onFootball
                     onList()
                 },
             )
+            // 0.5.24 보관함: 날짜 없이 카테고리별로 모아 둔 할 일
+            if (onArchive != null) {
+                DropdownMenuItem(
+                    leadingIcon = {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.size(32.dp).clip(CircleShape).background(A.LightBlue),
+                        ) { Text("📦", fontSize = 15.sp) }
+                    },
+                    text = {
+                        Column(Modifier.padding(vertical = 4.dp)) {
+                            Text(
+                                if (archiveCount > 0) "보관함 ($archiveCount)" else "보관함",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = A.Text,
+                            )
+                            Text("날짜 없이 모아 둔 할 일", fontSize = 12.sp, color = A.Sub)
+                        }
+                    },
+                    onClick = {
+                        open = false
+                        onArchive()
+                    },
+                )
+            }
             // 실험실에서 켰을 때만 (설정 > 실험실 > EPL 경기 기록)
             if (onFootball != null) {
                 DropdownMenuItem(

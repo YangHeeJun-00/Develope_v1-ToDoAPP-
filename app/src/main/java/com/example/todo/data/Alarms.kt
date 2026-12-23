@@ -56,7 +56,7 @@ object Alarms {
         am.cancel(pi)
         val at = triggerAt(todo) ?: return
         val now = System.currentTimeMillis()
-        if (todo.isDone || at <= now) return
+        if (todo.isDone || todo.archived || at <= now) return
         if (at > now + (WINDOW_DAYS + 1) * 24 * 60 * 60 * 1000L) return
         val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || am.canScheduleExactAlarms()
         if (exact) {
@@ -130,7 +130,7 @@ object Alarms {
             CoroutineScope(Dispatchers.IO).launch {
                 try {
                     val todo = TodoDatabase.get(context).todoDao().getTodo(id)
-                    if (todo != null && !todo.isDone && todo.alarmMinute != null && todo.id !in mutedIds(context)) notify(context, todo)
+                    if (todo != null && !todo.isDone && !todo.archived && todo.alarmMinute != null && todo.id !in mutedIds(context)) notify(context, todo)
                     runCatching { scheduleUpcoming(context) }
                 } finally {
                     result.finish()

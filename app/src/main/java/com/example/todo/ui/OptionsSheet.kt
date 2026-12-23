@@ -81,6 +81,8 @@ fun TodoOptionsSheet(
     onEdit: () -> Unit,
     onDismiss: () -> Unit,
     startPage: String? = null,
+    /** 0.5.24: '보관함으로' 버튼을 보일지 (홈의 보통 할 일만. 루틴·경기·여행 준비·캘린더 일정은 빼요) */
+    canArchive: Boolean = false,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -144,6 +146,7 @@ fun TodoOptionsSheet(
                     go = { page = it },
                     onEdit = onEdit,
                     close = { close() },
+                    canArchive = canArchive,
                 )
                 OptPage.ALARM -> AlarmPage(vm, todo, look) { page = OptPage.MAIN }
                 OptPage.PHOTO -> PhotoPage(vm, todo, look)
@@ -213,6 +216,7 @@ private fun MainPage(
     go: (OptPage) -> Unit,
     onEdit: () -> Unit,
     close: () -> Unit,
+    canArchive: Boolean = false,
 ) {
     val tomorrow = LocalDate.ofEpochDay(todo.date).plusDays(1)
     // 위 3줄: 알람 / 인증 사진 / 하위 할 일
@@ -247,7 +251,7 @@ private fun MainPage(
     Box(Modifier.fillMaxWidth().height(1.dp).background(look.divider))
     Spacer(Modifier.height(8.dp))
 
-    // 2열 버튼 6개
+    // 2열 버튼 (보관함으로까지 8개)
     val items = listOf(
         Triple("내일로 미루기", IconPaths.POSTPONE, OptColors.Postpone) to { vm.moveTo(todo, tomorrow); close() },
         Triple("내일도 하기", IconPaths.AGAIN, OptColors.Again) to { vm.copyTo(todo, tomorrow); close() },
@@ -256,7 +260,12 @@ private fun MainPage(
         Triple("카테고리 바꾸기", IconPaths.CATEGORY, OptColors.Category) to { go(OptPage.CATEGORY) },
         Triple(if (todo.starred) "중요 표시 해제" else "중요 표시", IconPaths.STAR, OptColors.Star) to { vm.toggleStar(todo); close() },
         Triple("메모 쓰기", IconPaths.MEMO, OptColors.Memo) to { go(OptPage.MEMO) },
-    )
+    ) + if (canArchive) {
+        // 0.5.24: 날짜를 떼고 보관함(같은 카테고리)으로. 알람은 꺼 두고, 날짜를 다시 정하면 켜져요
+        listOf(Triple("보관함으로", IconPaths.ARCHIVE, OptColors.Archive) to { vm.archive(todo); close() })
+    } else {
+        emptyList()
+    }
     items.chunked(2).forEach { rowItems ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             rowItems.forEach { (info, action) ->

@@ -75,6 +75,7 @@ object OptColors {
     val Star = Color(0xFFE67700)
     val Memo = Color(0xFF2F9E44)
     val Proof = Color(0xFF2F9E44)
+    val Archive = Color(0xFF9C6644)
 }
 
 /** 카드에 붙는 알람 줄: 🔔 08:30 */

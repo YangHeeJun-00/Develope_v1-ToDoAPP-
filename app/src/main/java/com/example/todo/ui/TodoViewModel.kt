@@ -58,6 +58,9 @@ private val addedOrder = compareBy<Todo>({ it.position }, { it.id })
 /** 여행 준비할 일이 들어가는 카테고리 이름 */
 const val TRIP_CATEGORY = "여행"
 
+/** 밀린 할 일로 모아 보여 줄 지난 날 수 */
+const val OVERDUE_DAYS = 7L
+
 /** 축구 경기 할 일이 들어가는 카테고리 이름 */
 const val FOOTBALL_CATEGORY = "⚽ 해외축구"
 
@@ -698,6 +701,67 @@ class TodoViewModel(private val app: Application) : AndroidViewModel(app) {
             matchDao.deleteByTodo(todo.id)
         }
     }
+
+    // ── 0.5.24 보관함 ──
+
+    /** 보관함: 날짜 없이 모아 둔 할 일 (끝낸 것은 아래로) */
+    val archived: StateFlow<List<Todo>> = dao.getArchived()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** 홈 할 일 옵션 '보관함으로': 날짜를 떼고 같은 카테고리로 보관해요 (알람은 꺼 둬요, 시각은 기억) */
+    fun archive(todo: Todo) {
+        viewModelScope.launch {
+            Alarms.cancel(app, todo.id)
+            dao.update(todo.copy(archived = true, position = System.currentTimeMillis()))
+        }
+    }
+
+    /** 보관함에서 카테고리별 + 로 바로 추가 */
+    fun addArchived(title: String, categoryId: Long?) {
+        val trimmed = title.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            dao.insert(Todo(title = trimmed, date = LocalDate.now().toEpochDay(), categoryId = categoryId, archived = true))
+        }
+    }
+
+    /** 보관함에서 날짜 정하기: 그날 할 일로 꺼내요 (알람 시각이 있으면 다시 걸어요) */
+    fun unarchive(todo: Todo, date: LocalDate) =
+        save(todo.copy(archived = false, date = date.toEpochDay(), position = System.currentTimeMillis()))
+
+    // ── 0.5.24 밀린 할 일 ──
+
+    /** 밀린 할 일: 지난 7일 동안 끝내지 않은 할 일 (루틴·경기·캘린더 일정·보관함은 빼요) */
+    val overdue: StateFlow<List<Todo>> = _selectedDate
+        .flatMapLatest {
+            val today = LocalDate.now()
+            dao.getOverdue(today.minusDays(OVERDUE_DAYS).toEpochDay(), today.minusDays(1).toEpochDay())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** 7일보다 더 오래된 밀린 할 일 개수 (골라서 창에 글로만 보여요) */
+    val overdueOlder: StateFlow<Int> = _selectedDate
+        .flatMapLatest { dao.countOverdueBefore(LocalDate.now().minusDays(OVERDUE_DAYS).toEpochDay()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+
+    /** 밀린 할 일을 한 날로 옮겨요 (알람 시각은 그대로, 고른 순서대로 맨 아래에) */
+    fun moveAll(todos: List<Todo>, date: LocalDate) {
+        if (todos.isEmpty()) return
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            todos.forEachIndexed { i, t ->
+                val moved = t.copy(date = date.toEpochDay(), position = now + i)
+                dao.update(moved)
+                Alarms.schedule(app, moved)
+            }
+        }
+    }
+
+    /** 밀린 할 일 여러 개 지우기 */
+    fun deleteAll(todos: List<Todo>) = todos.forEach { deleteTodo(it) }
+
+    /** 오늘은 밀린 할 일 알림을 다시 안 보여요 */
+    fun skipOverdueToday() = settings.skipOverdue(LocalDate.now().toEpochDay())
 
     // ── 인증 사진 ──
 

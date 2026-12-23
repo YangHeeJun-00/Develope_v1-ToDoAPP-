@@ -179,7 +179,17 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
     var routineAddOpen by rememberSaveable { mutableStateOf(false) }
     var routineListOpen by rememberSaveable { mutableStateOf(false) }
     var copyOpen by rememberSaveable { mutableStateOf(false) }
+    // 0.5.24 보관함 / 밀린 할 일 골라서
+    var archiveOpen by rememberSaveable { mutableStateOf(false) }
+    var overduePickOpen by rememberSaveable { mutableStateOf(false) }
+    val archived by vm.archived.collectAsStateWithLifecycle()
+    val archiveCount = archived.count { !it.isDone }
+    val overdue by vm.overdue.collectAsStateWithLifecycle()
+    val overdueOlder by vm.overdueOlder.collectAsStateWithLifecycle()
+    val overdueSkipped by vm.settings.overdueSkippedDay.collectAsStateWithLifecycle()
     val today = LocalDate.now()
+    // 밀린 할 일 알림: 오늘을 볼 때만, '넘기기'한 날에는 안 보여요
+    val showOverdue = selectedDate == today && overdue.isNotEmpty() && overdueSkipped != today.toEpochDay()
     val groups = buildGroups(categories, visible, dayTodos)
     // 달력에서 날짜를 누르면 그날 할 일 부분(여행 띠 → "할 일" 제목)이 맨 위에 오도록 내려가요.
     // 설정 > 할 일 > '날짜를 누르면 할 일로 내려가기'를 끄면 화면은 그대로예요.
@@ -312,6 +322,19 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                     date = selectedDate,
                     onOpen = { records.openTrip(selTrip.id) },
                     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp),
+                )
+            }
+        }
+        if (showOverdue) {
+            item(key = "overdue") {
+                OverdueBanner(
+                    todos = overdue,
+                    onAllToday = { vm.moveAll(overdue, today) },
+                    onPick = { overduePickOpen = true },
+                    onSkip = vm::skipOverdueToday,
+                    modifier = Modifier
+                        .animateItem()
+                        .padding(start = 16.dp, end = 16.dp, top = 16.dp),
                 )
             }
         }
@@ -484,6 +507,7 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
     fun addRowIndex(key: String): Int {
         var i = if (pickScrollsList) 0 else 2
         if (trips.at(selectedDate) != null) i++
+        if (showOverdue) i++ // 밀린 할 일 알림
         i++ // "할 일" 제목
         if (shownGroups.isEmpty()) return i
         shownGroups.forEach { g ->
@@ -573,7 +597,7 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                             .verticalScroll(rememberScrollState())
                             .padding(bottom = 20.dp),
                     ) {
-                        HeaderA(today, selectedDate, dayStatsTodos, monthProgress, name, intro, onProfile = { profileOpen = true }, onRoutineAdd = { routineAddOpen = true }, onRoutineList = { routineListOpen = true }, onFootball = if (footballOn) ({ matchAddOpen = true }) else null, routineAlert = routineAlert)
+                        HeaderA(today, selectedDate, dayStatsTodos, monthProgress, name, intro, onProfile = { profileOpen = true }, onRoutineAdd = { routineAddOpen = true }, onRoutineList = { routineListOpen = true }, onFootball = if (footballOn) ({ matchAddOpen = true }) else null, routineAlert = routineAlert, onArchive = { archiveOpen = true }, archiveCount = archiveCount)
                         calendarCard()
                     }
                     VerticalDivider(color = A.Divider)
@@ -604,7 +628,7 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                         contentPadding = PaddingValues(bottom = 188.dp),
                     ) {
                         item(key = "header") {
-                            HeaderA(today, selectedDate, dayStatsTodos, monthProgress, name, intro, onProfile = { profileOpen = true }, onRoutineAdd = { routineAddOpen = true }, onRoutineList = { routineListOpen = true }, onFootball = if (footballOn) ({ matchAddOpen = true }) else null, routineAlert = routineAlert)
+                            HeaderA(today, selectedDate, dayStatsTodos, monthProgress, name, intro, onProfile = { profileOpen = true }, onRoutineAdd = { routineAddOpen = true }, onRoutineList = { routineListOpen = true }, onFootball = if (footballOn) ({ matchAddOpen = true }) else null, routineAlert = routineAlert, onArchive = { archiveOpen = true }, archiveCount = archiveCount)
                         }
                         item(key = "calendar") { calendarCard() }
                         todoItems()
@@ -633,6 +657,8 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                 editingId = options.id
             },
             onDismiss = { optionsId = null },
+            // 보통 할 일만 보관함으로 (루틴·경기·여행 준비·캘린더 일정은 빼요)
+            canArchive = options.routineId == null && options.tripId == null && !options.calendarOnly && matchByTodoAll[options.id] == null,
         )
     }
 
@@ -664,6 +690,17 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                 routineAddOpen = true
             },
             onDismiss = { routineListOpen = false },
+        )
+    }
+
+    if (archiveOpen) ArchiveSheet(vm, categories, sundayFirst) { archiveOpen = false }
+    if (overduePickOpen) {
+        OverduePickSheet(
+            vm = vm,
+            todos = overdue,
+            older = overdueOlder,
+            categories = categories,
+            onDismiss = { overduePickOpen = false },
         )
     }
 
@@ -702,6 +739,8 @@ private fun HeaderA(
     onRoutineList: () -> Unit,
     onFootball: (() -> Unit)?,
     routineAlert: Boolean = false,
+    onArchive: (() -> Unit)? = null,
+    archiveCount: Int = 0,
 ) {
     Column(
         Modifier
@@ -709,7 +748,7 @@ private fun HeaderA(
             .clip(RoundedCornerShape(bottomStart = 28.dp, bottomEnd = 28.dp))
             .background(A.Header),
     ) {
-    // 날짜 위 작은 줄: 오른쪽 끝 ☰ (루틴 추가 · 루틴 목록)
+    // 날짜 위 작은 줄: 오른쪽 끝 ☰ (루틴 추가 · 루틴 목록 · 보관함)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -718,7 +757,7 @@ private fun HeaderA(
             .padding(end = 8.dp),
     ) {
         Spacer(Modifier.weight(1f))
-        RoutineMenuButton(onAdd = onRoutineAdd, onList = onRoutineList, onFootball = onFootball, alert = routineAlert)
+        RoutineMenuButton(onAdd = onRoutineAdd, onList = onRoutineList, onFootball = onFootball, alert = routineAlert, onArchive = onArchive, archiveCount = archiveCount)
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1121,7 +1160,7 @@ private fun GroupHeaderA(
  * 메모는 여기서 쓰지 않고, 할 일을 누른 뒤 "메모 쓰기"에서 적어요.
  */
 @Composable
-private fun InlineAddA(
+internal fun InlineAddA(
     text: String,
     onText: (String) -> Unit,
     color: Color,

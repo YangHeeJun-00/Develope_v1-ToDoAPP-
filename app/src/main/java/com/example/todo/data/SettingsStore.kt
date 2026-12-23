@@ -155,6 +155,15 @@ class SettingsStore private constructor(context: Context) {
         prefs.edit().putBoolean(KEY_SUNDAY_FIRST, sunday).apply()
     }
 
+    /** 0.5.24: 밀린 할 일 알림을 '넘기기'한 날 (epochDay). 그날은 다시 안 보여요 */
+    private val _overdueSkippedDay = MutableStateFlow(prefs.getLong(KEY_OVERDUE_SKIPPED, -1L))
+    val overdueSkippedDay: StateFlow<Long> = _overdueSkippedDay.asStateFlow()
+
+    fun skipOverdue(day: Long) {
+        _overdueSkippedDay.value = day
+        prefs.edit().putLong(KEY_OVERDUE_SKIPPED, day).apply()
+    }
+
     companion object {
         private const val KEY_HIDE_DONE = "hideCompleted"
         private const val KEY_SUNDAY_FIRST = "weekStartsSunday"
@@ -171,6 +180,7 @@ class SettingsStore private constructor(context: Context) {
         private const val KEY_COLLAPSED = "collapsedGroups"
         private const val KEY_REMINDERS = "reminders"
         private const val KEY_CALENDAR_TODOS = "calendarShowsTodos"
+        private const val KEY_OVERDUE_SKIPPED = "overdueSkippedDay"
 
         /** "540:1,1260:0" → [09:00 켜짐, 21:00 꺼짐] */
         private fun parseReminders(text: String?): List<Reminder> =

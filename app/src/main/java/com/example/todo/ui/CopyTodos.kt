@@ -285,7 +285,7 @@ fun CopyTodosSheet(
 
 /** 고르기 동그라미: 고르면 파랗게 채우고 체크 */
 @Composable
-private fun PickCircle(on: Boolean, look: Look) {
+internal fun PickCircle(on: Boolean, look: Look) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier

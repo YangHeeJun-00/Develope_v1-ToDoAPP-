@@ -12,7 +12,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         Todo::class, Category::class, Subtask::class, Trip::class, Diary::class, RegionMark::class,
         Routine::class, RoutineLog::class, Match::class,
     ],
-    version = 11,
+    version = 12,
     exportSchema = false,
 )
 abstract class TodoDatabase : RoomDatabase() {
@@ -170,6 +170,13 @@ abstract class TodoDatabase : RoomDatabase() {
             }
         }
 
+        /** 0.5.23 → 0.5.24: 보관함 칸 (날짜 없이 모아 둔 할 일) */
+        private val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE todos ADD COLUMN archived INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         /** 처음 설치할 때도 기본 카테고리를 넣어 둡니다. */
         private val seedOnCreate = object : Callback() {
             override fun onCreate(db: SupportSQLiteDatabase) {
@@ -190,7 +197,7 @@ abstract class TodoDatabase : RoomDatabase() {
                     context.applicationContext,
                     TodoDatabase::class.java,
                     "todo.db",
-                ).addMigrations(MIGRATION_1_3, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11)
+                ).addMigrations(MIGRATION_1_3, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12)
                     .addCallback(seedOnCreate)
                     .build().also { instance = it }
             }

@@ -34,7 +34,7 @@ interface RecordDao {
     }
 
     /** 여행 모아보기용: 기간 안의 할 일 + 그 여행의 준비할 일 */
-    @Query("SELECT * FROM todos WHERE calendarOnly = 0 AND ((date BETWEEN :from AND :to) OR tripId = :tripId) ORDER BY date, createdAt")
+    @Query("SELECT * FROM todos WHERE calendarOnly = 0 AND archived = 0 AND ((date BETWEEN :from AND :to) OR tripId = :tripId) ORDER BY date, createdAt")
     fun getTripTodos(tripId: Long, from: Long, to: Long): Flow<List<Todo>>
 
     // ── 일기 ──

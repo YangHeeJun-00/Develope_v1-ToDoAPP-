@@ -36,6 +36,8 @@ data class Todo(
     val durationMinutes: Int? = null,
     /** 루틴(반복)에서 만들어진 할 일이면 그 루틴 id */
     val routineId: Long? = null,
+    /** 0.5.24: 보관함에 넣어 둔 할 일 (날짜 없이 카테고리별로 모아 둬요). 홈·캘린더·통계·알람에서 빠져요 */
+    @ColumnInfo(defaultValue = "0") val archived: Boolean = false,
 )
 
 /** 메모에서 빈 줄을 뺀 각 줄 */
