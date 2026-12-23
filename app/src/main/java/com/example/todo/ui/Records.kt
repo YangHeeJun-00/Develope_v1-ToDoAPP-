@@ -1,5 +1,6 @@
 package com.example.todo.ui
 
+import androidx.compose.ui.platform.LocalView
 import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -1028,6 +1029,7 @@ fun TripNewSheet(vm: TodoViewModel, look: Look, sundayFirst: Boolean, onCreated:
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TripOverview(vm: TodoViewModel, trip: Trip, look: Look, onOpenDiary: (LocalDate) -> Unit, onDismiss: () -> Unit) {
+    val view = LocalView.current
     val diaries by vm.diaries.collectAsStateWithLifecycle()
     val flow = remember(trip.id, trip.startDay, trip.endDay) { vm.tripTodos(trip) }
     val todos by flow.collectAsState(initial = emptyList())
@@ -1125,7 +1127,10 @@ fun TripOverview(vm: TodoViewModel, trip: Trip, look: Look, onOpenDiary: (LocalD
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 40.dp)
-                                    .clickable { vm.toggleDone(t) },
+                                    .clickable {
+                                        if (!t.isDone) view.doneHaptic()
+                                        vm.toggleDone(t)
+                                    },
                             ) {
                                 Box(
                                     contentAlignment = Alignment.Center,

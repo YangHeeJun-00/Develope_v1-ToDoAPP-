@@ -1,5 +1,6 @@
 package com.example.todo.ui
 
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -504,6 +505,7 @@ private fun StepButton(text: String, spoken: String, onClick: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MatchResultSheet(vm: TodoViewModel, match: Match, todo: Todo?, onDismiss: () -> Unit) {
+    val view = LocalView.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     var home by rememberSaveable(match.id) { mutableStateOf(match.homeScore) }
@@ -569,6 +571,7 @@ fun MatchResultSheet(vm: TodoViewModel, match: Match, todo: Todo?, onDismiss: ()
             )
             Spacer(Modifier.height(20.dp))
             MainButton("결과 저장") {
+                if (todo != null && !todo.isDone) view.doneHaptic()
                 vm.saveMatchResult(match, home, away, "", summary, todo, done = true)
                 close()
             }

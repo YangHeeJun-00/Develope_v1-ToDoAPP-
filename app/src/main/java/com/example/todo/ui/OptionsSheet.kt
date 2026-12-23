@@ -1,5 +1,6 @@
 package com.example.todo.ui
 
+import androidx.compose.ui.platform.LocalView
 import android.Manifest
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -477,6 +478,7 @@ private fun PhotoPage(vm: TodoViewModel, todo: Todo, look: Look) {
 /** 하위 할 일: 체크 · ✕ 목록 + 입력칸 */
 @Composable
 private fun SubsPage(vm: TodoViewModel, todo: Todo, subs: List<Subtask>, color: Color, look: Look) {
+    val view = LocalView.current
     var text by rememberSaveable { mutableStateOf("") }
     val add = {
         if (text.isNotBlank()) {
@@ -495,7 +497,10 @@ private fun SubsPage(vm: TodoViewModel, todo: Todo, subs: List<Subtask>, color: 
                 .fillMaxWidth()
                 .heightIn(min = 44.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .clickable { vm.toggleSubtask(s) }
+                .clickable {
+                    if (!s.isDone) view.doneHaptic()
+                    vm.toggleSubtask(s)
+                }
                 .padding(start = 4.dp),
         ) {
             SmallCheck(s.isDone, color, 20.dp)

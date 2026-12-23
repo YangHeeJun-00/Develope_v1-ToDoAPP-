@@ -1,5 +1,7 @@
 package com.example.todo.ui.a
 
+import androidx.compose.ui.platform.LocalView
+import com.example.todo.ui.doneHaptic
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -706,6 +708,7 @@ private fun DayTimeline(
 /** 체크 동그라미 (끝낸 일은 채워서 ✓) */
 @Composable
 private fun CheckDot(done: Boolean, color: Color, size: Dp, onClick: () -> Unit) {
+    val view = LocalView.current
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -713,7 +716,10 @@ private fun CheckDot(done: Boolean, color: Color, size: Dp, onClick: () -> Unit)
             .clip(CircleShape)
             .background(if (done) color else Color.Transparent)
             .border(2.dp, color, CircleShape)
-            .clickable(onClick = onClick),
+            .clickable {
+                if (!done) view.doneHaptic()
+                onClick()
+            },
     ) {
         if (done) Text("✓", color = Color.White, fontSize = (size.value * 0.55f).sp, fontWeight = FontWeight.Bold)
     }

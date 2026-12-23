@@ -1,5 +1,7 @@
 package com.example.todo.ui.a
 
+import androidx.compose.ui.platform.LocalView
+import com.example.todo.ui.doneHaptic
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -138,6 +140,7 @@ private val TWO_PANE_MIN_WIDTH = 600.dp
  * 화면이 넓으면(펼친 폴더블) 왼쪽에 머리·달력, 오른쪽에 할 일 목록을 두고 칸마다 따로 스크롤돼요. */
 @Composable
 fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) {
+    val view = LocalView.current
     val selectedDate by vm.selectedDate.collectAsStateWithLifecycle()
     val dayTodos by vm.dayTodos.collectAsStateWithLifecycle()
     val dayStatsTodos by vm.dayStatsTodos.collectAsStateWithLifecycle()
@@ -420,7 +423,12 @@ fun HomeA(vm: TodoViewModel, records: RecordsUi, modifier: Modifier = Modifier) 
                     match = matchByTodo[todo.id],
                     // 경기 할 일을 끝낼 때는 결과 기록 시트를 열어요 (저장하면 끝낸 것으로)
                     onToggle = {
-                        if (!todo.isDone && matchByTodo[todo.id] != null) resultTodoId = todo.id else vm.toggleDone(todo)
+                        if (!todo.isDone && matchByTodo[todo.id] != null) {
+                            resultTodoId = todo.id
+                        } else {
+                            if (!todo.isDone) view.doneHaptic()
+                            vm.toggleDone(todo)
+                        }
                     },
                     onOpen = {
                         optionsPage = null

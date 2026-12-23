@@ -1,5 +1,8 @@
 package com.example.todo.ui
 
+import android.view.HapticFeedbackConstants
+import android.view.View
+import androidx.compose.ui.platform.LocalView
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -53,6 +56,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import com.example.todo.ui.theme.dk
+
+/** 할 일을 끝낸 것으로 체크할 때의 짧고 약한 진동. 폰의 터치 진동 설정을 따르고, 진동 권한은 필요 없어요. */
+fun View.doneHaptic() {
+    performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+}
 
 /** 옵션 아이콘 색 */
 object OptColors {
@@ -204,6 +212,7 @@ fun SubsBadge(subs: List<Subtask>, color: Color) {
 /** 할 일 아래의 하위 할 일 목록 (18dp 체크, 카테고리 색) */
 @Composable
 fun SubtaskList(subs: List<Subtask>, color: Color, textColor: Color, doneColor: Color, onToggle: (Subtask) -> Unit) {
+    val view = LocalView.current
     Column {
         subs.forEach { s ->
             Row(
@@ -212,7 +221,10 @@ fun SubtaskList(subs: List<Subtask>, color: Color, textColor: Color, doneColor: 
                     .fillMaxWidth()
                     .heightIn(min = 30.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .clickable { onToggle(s) },
+                    .clickable {
+                        if (!s.isDone) view.doneHaptic()
+                        onToggle(s)
+                    },
             ) {
                 SmallCheck(s.isDone, color, 18.dp)
                 Spacer(Modifier.width(8.dp))
